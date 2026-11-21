@@ -89,8 +89,8 @@ struct WordsFoundView: View {
     }
 }
 
-/// Home's games, the first thing on the paper: the featured game's big card (Haikuzy, today's poem
-/// on it), then a "Play with words" header written on a rule and one `GameCard` per game, full
+/// Home's games, the first thing on the paper: a "Games" header written on a rule, the featured
+/// game's big card (Haikuzy, today's poem on it, tagged Featured), then one `GameCard` per game, full
 /// width, stacked. A new game is one more card here. The hub
 /// (`GamesHubView`, with Words found) is hidden for now — the header is a plain label; make it a
 /// button to `.games` to bring the hub back.
@@ -104,12 +104,12 @@ struct GamesEntry: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HaikuzyCard(rule: rule, save: haikuzy) { router.path.append(.haikuzy) }
-
-            Text("Play with words").font(.system(.title3, design: .rounded).weight(.semibold))
+            Text("Games").font(.system(.title3, design: .rounded).weight(.semibold))
                 .foregroundStyle(Color.ink)
                 .onRule(2, spacing: rule)
                 .accessibilityAddTraits(.isHeader)
+
+            HaikuzyCard(rule: rule, save: haikuzy) { router.path.append(.haikuzy) }
 
             GameCard(title: "Word Wheel", detail: "Level \(save.level)", rule: rule) {
                 WheelDoodle(color: .ink)

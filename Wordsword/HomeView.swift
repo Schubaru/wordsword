@@ -318,7 +318,7 @@ struct HomeView: View {
         ZStack(alignment: .leading) {
             // The placeholder crossfades rather than swapping, so the line never blinks empty.
             if input.isEmpty, voice.heard.isEmpty {
-                Text("type a word").font(inputFont).foregroundStyle(Color.ink2.opacity(0.8))
+                Text("Search a word").font(inputFont).foregroundStyle(Color.ink2.opacity(0.8))
                     .opacity(fadeOut(toVoice))
                 Text("say a word").font(inputFont).foregroundStyle(Color.ink2.opacity(0.8))
                     .opacity(fadeIn(toVoice))

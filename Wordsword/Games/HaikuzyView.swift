@@ -677,7 +677,14 @@ struct HaikuzyCard: View {
                 HStack(spacing: 14) {
                     HaikuDoodle(color: .ink, accent: .highlighterPink).frame(width: mark, height: mark)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Haiklu").font(.system(.headline, design: .rounded)).foregroundStyle(Color.ink)
+                        HStack(spacing: 8) {
+                            Text("Haiklu").font(.system(.headline, design: .rounded)).foregroundStyle(Color.ink)
+                            Text("Featured")
+                                .font(.system(.caption2, design: .rounded).weight(.semibold))
+                                .foregroundStyle(Color.pen)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Color.penWash, in: Capsule())
+                        }
                         Text(detail).font(.subheadline).foregroundStyle(Color.ink2)
                     }
                     Spacer(minLength: 8)
@@ -707,9 +714,9 @@ struct HaikuzyCard: View {
     }
 
     private func accessibilityText(_ h: Haiku?, state: (finished: Bool, solved: Bool), detail: String) -> String {
-        guard let h else { return "Haiklu, \(detail)" }
+        guard let h else { return "Haiklu, featured, \(detail)" }
         let poem = h.lines.map { $0.replacingOccurrences(of: Haiku.blank, with: state.finished ? h.answer : "blank") }
-        return "Haiklu, today's haiku: " + poem.joined(separator: ", ") + ". " + detail
+        return "Haiklu, featured, today's haiku: " + poem.joined(separator: ", ") + ". " + detail
     }
 }
 
