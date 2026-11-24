@@ -255,29 +255,20 @@ struct HomeView: View {
         .padding(.top, 2)
     }
 
-    /// A search field at the system's size: body type on interactive Liquid Glass (iOS 26+; the caret
-    /// and keyboard mark focus, like the system search bar). Older systems keep the `sheet` capsule
-    /// whose `rule` edge turns `pen` on focus. No submit button: the keyboard's "go" already does it. Trailing is the mic
-    /// while the field is empty and the clear button once it isn't, like the system search bar.
+    /// The search bar (`SearchFieldShell`): at rest a shorter pill with the mic beside it, and one wide
+    /// bar while you type, talk, or have something in it. No submit button: the keyboard's "go" does it.
     private var searchField: some View {
-        SearchFieldShell(focused: focused) {
+        SearchFieldShell(focused: focused,
+                         merged: focused || !input.isEmpty || toVoice > 0,
+                         hasText: !input.isEmpty,
+                         listening: toVoice > 0,
+                         margin: 20) {
             inputLine
-        } trailing: {
-            if input.isEmpty {
-                micButton.transition(.opacity)
-            } else {
-                Button {
-                    input = ""; alternates = []
-                } label: {
-                    Image(systemName: "xmark.circle.fill").font(.body).foregroundStyle(Color.ink2)
-                        .frame(width: 36, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear")
-                .transition(.opacity)
-            }
+        } mic: {
+            if toVoice > 0 { voice.finish() } else { listen() }
+        } clear: {
+            input = ""; alternates = []
         }
-        .animation(reduceMotion ? nil : Motion.state, value: focused)
         .animation(reduceMotion ? nil : Motion.state, value: input.isEmpty)
     }
 
@@ -332,22 +323,6 @@ struct HomeView: View {
             }
         }
         .animation(reduceMotion ? nil : Motion.state, value: input.isEmpty)
-    }
-
-    /// Tap to speak; tap again when you're done (or just stop talking). Pen while it's listening —
-    /// pen marks the live thing, the same way it marks the focused field.
-    private var micButton: some View {
-        Button {
-            if toVoice > 0 { voice.finish() } else { listen() }
-        } label: {
-            Image(systemName: toVoice > 0 ? "mic.fill" : "mic")
-                .font(.body).foregroundStyle(toVoice > 0 ? Color.pen : Color.ink2)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 36, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(toVoice > 0 ? "Stop listening" : "Speak a word")
     }
 
     /// What the field has to say, under it. Listening, it's the pen line that moves with your voice

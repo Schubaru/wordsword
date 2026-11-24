@@ -13,6 +13,7 @@ struct DefineView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     @Environment(Router.self) private var router
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var chain: [String] = []
     @State private var messages: [Message] = []
@@ -34,6 +35,7 @@ struct DefineView: View {
     @State private var scrollTick = 0
     @State private var query = ""
     @FocusState private var searching: Bool
+    @State private var voice = VoiceListener()
     @Namespace private var sent
 
     struct Message: Identifiable {
@@ -67,6 +69,10 @@ struct DefineView: View {
             if let w = currentWord { AddToWordlistSheet(word: w, chain: chain) }
         }
         .sensoryFeedback(.selection, trigger: sends)
+        .sensoryFeedback(trigger: voice.live) { _, live in live ? .impact(flexibility: .soft) : nil }
+        .onChange(of: voice.live) { _, live in if live { searching = false } }
+        .onChange(of: scenePhase) { _, p in if p != .active { voice.abort() } }
+        .onDisappear { voice.abort() }
         .task {
             withAnimation(anim(Motion.reveal)) { sheetUp = true }
             // Restore the trail before the lookup, so the tokens are already right while it loads
@@ -293,30 +299,61 @@ struct DefineView: View {
     }
 
     // MARK: - the search pill: a new word, right here
-    /// The same field as Home's search, floating on glass over the chat. Submitting starts a fresh chat
+    /// The same bar as Home's search, floating on glass over the chat. Submitting starts a fresh chat
     /// for that word — a new search, not another link in this chain.
     private var searchPill: some View {
-        SearchFieldShell(focused: searching) {
-            TextField("", text: $query, prompt: Text("Search a word").foregroundStyle(Color.ink2.opacity(0.8)))
-                .font(.body).foregroundStyle(Color.ink)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .submitLabel(.search)
-                .focused($searching)
-                .onSubmit(search)
-                .accessibilityLabel("Look up another word")
-        } trailing: {
-            if !query.isEmpty {
-                Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.body).foregroundStyle(Color.ink2)
-                        .frame(width: 36, height: 44)
+        SearchFieldShell(focused: searching,
+                         merged: searching || !query.isEmpty || voice.hold > 0,
+                         hasText: !query.isEmpty,
+                         listening: voice.hold > 0,
+                         margin: 16) {
+            ZStack(alignment: .leading) {
+                TextField("", text: $query, prompt: Text(voice.hold > 0 ? "Listening…" : "Search a word").foregroundStyle(Color.ink2.opacity(0.8)))
+                    .font(.body).foregroundStyle(Color.ink)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .focused($searching)
+                    .onSubmit(search)
+                    .opacity(voice.heard.isEmpty ? 1 : 0)
+                    .accessibilityLabel("Look up another word")
+                // What the mic has so far: grey while it's a guess, ink once the recogniser commits.
+                if !voice.heard.isEmpty {
+                    Text(voice.heard).font(.body).foregroundStyle(voice.settled ? Color.ink : Color.ink2)
+                        .lineLimit(1).minimumScaleFactor(0.55)
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear")
-                .transition(.opacity)
             }
+        } mic: {
+            if voice.hold > 0 { voice.finish() } else { listen() }
+        } clear: {
+            query = ""
         }
         .animation(anim(Motion.state), value: query.isEmpty)
         .padding(.horizontal, 16).padding(.bottom, 6)
+    }
+
+    /// Tap to speak; tap again when you're done (or just stop talking). A clean word is a new search;
+    /// anything less lands in the field to check, and a miss is the knight's to say, in the chat.
+    private func listen() {
+        guard voice.hold == 0 else { return }
+        searching = false
+        Task {
+            UIAccessibility.post(notification: .announcement, argument: "Listening")
+            switch await voice.listenHandsFree() {
+            case .cancelled: break
+            case .word(let w): query = w; search()
+            case .uncertain(let text, _): query = text; searching = true
+            case .nothing: say("Didn't catch that — tap the mic and speak a little closer.")
+            case .blocked(let b): say(b.offersSettings ? b.message + " You can turn it on in Settings." : b.message)
+            }
+        }
+    }
+
+    private func say(_ t: String) {
+        let m = Message(kind: .miss(t))
+        withAnimation(anim(Motion.reveal)) { messages.append(m) }
+        UIAccessibility.post(notification: .announcement, argument: t)
+        scroll(to: m.id)
     }
 
     private func search() {

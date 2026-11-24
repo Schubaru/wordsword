@@ -57,6 +57,8 @@ enum Motion {
     static let lift     = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)
     /// The sword slash: ease-out-expo, decisive.
     static let slash    = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.42)
+    /// The search pill absorbing the mic: two bubbles meeting, a touch of give, then still.
+    static let merge    = Animation.spring(response: 0.45, dampingFraction: 0.78)
 }
 
 extension View {
@@ -336,48 +338,106 @@ struct GlassIcon: View {
     }
 }
 
-/// The search field: magnifier, the field, a trailing control, on interactive Liquid Glass (iOS 26+; the
-/// caret and keyboard mark focus, like the system search bar). Older systems get the `sheet` capsule whose
-/// `rule` edge turns `pen` on focus. Home's sheet and Define's bottom pill are both this, so searching
-/// looks and feels the same wherever it starts.
-struct SearchFieldShell<Field: View, Trailing: View>: View {
+/// The search bar, in two shapes. At rest it's a pill a little shorter than the row, with the mic as
+/// its own glass button 16pt beside it, the pair centred `restMargin` in from the screen edges. Active
+/// (typing, listening, text in it) the pill takes the full row and absorbs the mic: on iOS 26 the two
+/// glass shapes share a container and morph into one, and the mic icon slides into the bar's trailing
+/// slot. Inside the bar the mic becomes the clear button once there's text, like the system search bar.
+/// Older systems get `sheet` capsules whose `rule` edge turns `pen` on focus. Home's sheet and Define's
+/// bottom pill are both this, so searching looks and feels the same wherever it starts.
+struct SearchFieldShell<Field: View>: View {
     var focused: Bool
+    var merged: Bool
+    var hasText: Bool
+    var listening: Bool
+    /// The side margin the caller already gives the bar; at rest the pair is pulled in to `restMargin`.
+    var margin: CGFloat
     let field: Field
-    let trailing: Trailing
+    let mic: () -> Void
+    let clear: () -> Void
 
-    init(focused: Bool, @ViewBuilder field: () -> Field, @ViewBuilder trailing: () -> Trailing) {
-        self.focused = focused; self.field = field(); self.trailing = trailing()
+    static var restMargin: CGFloat { 40 }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 44
+
+    init(focused: Bool, merged: Bool, hasText: Bool, listening: Bool, margin: CGFloat,
+         @ViewBuilder field: () -> Field, mic: @escaping () -> Void, clear: @escaping () -> Void) {
+        self.focused = focused; self.merged = merged; self.hasText = hasText; self.listening = listening
+        self.margin = margin; self.field = field(); self.mic = mic; self.clear = clear
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.body).foregroundStyle(Color.ink2)
-                .accessibilityHidden(true)
-            field
-            trailing
+        GlassGroup {
+            // The bubble never leaves: merging, the gap closes past zero so the bar runs under it, the
+            // two glass shapes melt together as they meet, and the bubble ends up as the bar's
+            // trailing button — the mic, or clear once there's text.
+            HStack(spacing: merged ? -height : 16) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.body).foregroundStyle(Color.ink2)
+                        .accessibilityHidden(true)
+                    field
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, merged ? height : 12)
+                .frame(minHeight: height)
+                .searchSurface(Capsule(), focused: focused, paper: true)
+
+                Button(action: merged && hasText ? clear : mic) {
+                    bubbleIcon
+                        .frame(width: height, height: height)
+                        .contentShape(Circle())
+                        .searchSurface(Circle(), focused: false, paper: !merged)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(merged && hasText ? "Clear" : listening ? "Stop listening" : "Speak a word")
+            }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 4)
-        .frame(minHeight: 44)
-        .searchFieldSurface(focused: focused)
+        .padding(.horizontal, merged ? 0 : max(0, Self.restMargin - margin))
+        .animation(reduceMotion ? nil : Motion.merge, value: merged)
+    }
+
+    /// On its own it's ink, like the other glass buttons; inside the bar it steps back to the field's
+    /// grey, and goes pen while it's listening — pen marks the live thing, like the focused field.
+    private var bubbleIcon: some View {
+        let clearing = merged && hasText
+        return Image(systemName: clearing ? "xmark.circle.fill" : listening ? "mic.fill" : "mic")
+            .font(.body.weight(.medium))
+            .foregroundStyle(listening ? Color.pen : merged ? Color.ink2 : Color.ink)
+            .contentTransition(.symbolEffect(.replace))
+    }
+}
+
+/// Glass shapes that can melt into each other (iOS 26); a plain pass-through before that. The spacing
+/// is under the bar–mic gap, so at rest they stay two bubbles.
+private struct GlassGroup<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { GlassEffectContainer(spacing: 12) { content } } else { content }
+        #else
+        content
+        #endif
     }
 }
 
 private extension View {
-    @ViewBuilder func searchFieldSurface(focused: Bool) -> some View {
+    /// Glass on iOS 26 (shapes in one `GlassGroup` melt together); a paper `sheet` before that, which
+    /// `paper: false` leaves off — paper can't melt, so the merged bubble just sits inside the bar.
+    @ViewBuilder func searchSurface(_ shape: some InsettableShape, focused: Bool, paper: Bool) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26, *) { glassEffect(.regular.interactive(), in: .capsule) }
-        else { paperCapsule(focused: focused) }
+        if #available(iOS 26, *) { glassEffect(.regular.interactive(), in: shape) }
+        else { paperSurface(shape, focused: focused, visible: paper) }
         #else
-        paperCapsule(focused: focused)
+        paperSurface(shape, focused: focused, visible: paper)
         #endif
     }
 
-    func paperCapsule(focused: Bool) -> some View {
+    func paperSurface(_ shape: some InsettableShape, focused: Bool, visible: Bool) -> some View {
         background {
-            Capsule().fill(Color.sheet)
-                .overlay { Capsule().strokeBorder(focused ? Color.pen : Color.rule, lineWidth: 1) }
+            shape.fill(Color.sheet)
+                .overlay { shape.strokeBorder(focused ? Color.pen : Color.rule, lineWidth: 1) }
+                .opacity(visible ? 1 : 0)
         }
     }
 }
