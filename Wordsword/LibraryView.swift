@@ -139,13 +139,17 @@ struct WordlistDetailView: View {
 /// Spotify "add to playlist": toggle any wordlist, or make a new one inline.
 struct AddToWordlistSheet: View {
     let word: Word
+    /// The define chat's chain. Past one word it can be kept as a wordlist of its own.
+    var chain: [String] = []
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Wordlist.createdAt, order: .reverse) private var lists: [Wordlist]
     @State private var newName = ""
+    @State private var added = 0
 
     var body: some View {
         List {
+            if chain.count > 1 { chainRow }
             Section {
                 HStack {
                     TextField("New wordlist", text: $newName).submitLabel(.done).onSubmit(create)
@@ -158,6 +162,7 @@ struct AddToWordlistSheet: View {
                     let on = l.words.contains(word)
                     Button {
                         withAnimation(Motion.state) { on ? l.words.removeAll { $0 == word } : l.words.append(word) }
+                        if !on { added += 1 }
                     } label: {
                         HStack {
                             Text(l.name).foregroundStyle(Color.ink)
@@ -182,6 +187,35 @@ struct AddToWordlistSheet: View {
             GlassIcon("xmark", "Done") { dismiss() }
         }
         .presentationDetents([.medium, .large])
+        .sensoryFeedback(.success, trigger: added)
+    }
+
+    /// The chain as a list, named for its path. Already saved once it exists under that name.
+    private var chainRow: some View {
+        let name = chain.joined(separator: " → ")
+        let saved = lists.contains { $0.name == name }
+        return Section {
+            Button {
+                let l = Wordlist(name: name)
+                context.insert(l)
+                l.words = chain.compactMap { Word.find($0, in: context) }
+                added += 1
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(saved ? "Chain saved" : "Save this chain as a wordlist").foregroundStyle(Color.ink)
+                        Text(name).font(.subheadline).foregroundStyle(Color.ink2)
+                            .lineLimit(1).truncationMode(.head)
+                    }
+                    Spacer()
+                    Image(systemName: saved ? "checkmark.circle.fill" : "plus.circle")
+                        .foregroundStyle(saved ? Color.pen : Color.ink2).font(.title3)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .disabled(saved)
+            .sheetRowButton(0, of: 1)
+        }
     }
 
     private func create() {

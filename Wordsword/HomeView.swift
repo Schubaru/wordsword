@@ -255,16 +255,14 @@ struct HomeView: View {
         .padding(.top, 2)
     }
 
-    /// A search field at the system's size: body type, `sheet` fill with the 1pt `rule` edge every
-    /// container wears, and the edge turns `pen` while the field has focus — pen marks focus,
-    /// nothing else does. No submit button: the keyboard's "go" already does it. Trailing is the mic
+    /// A search field at the system's size: body type on interactive Liquid Glass (iOS 26+; the caret
+    /// and keyboard mark focus, like the system search bar). Older systems keep the `sheet` capsule
+    /// whose `rule` edge turns `pen` on focus. No submit button: the keyboard's "go" already does it. Trailing is the mic
     /// while the field is empty and the clear button once it isn't, like the system search bar.
     private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.body).foregroundStyle(Color.ink2)
-                .accessibilityHidden(true)
+        SearchFieldShell(focused: focused) {
             inputLine
+        } trailing: {
             if input.isEmpty {
                 micButton.transition(.opacity)
             } else {
@@ -278,16 +276,6 @@ struct HomeView: View {
                 .accessibilityLabel("Clear")
                 .transition(.opacity)
             }
-        }
-        .padding(.leading, 12)
-        .padding(.trailing, 4)
-        .frame(minHeight: 44)
-        .background {
-            Capsule().fill(Color.sheet)
-                .overlay {
-                    Capsule()
-                        .strokeBorder(focused ? Color.pen : Color.rule, lineWidth: 1)
-                }
         }
         .animation(reduceMotion ? nil : Motion.state, value: focused)
         .animation(reduceMotion ? nil : Motion.state, value: input.isEmpty)
@@ -559,11 +547,14 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(text).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Color.ink)
+                        .layoutPriority(1)
                     if let record {
                         Text(record.partOfSpeech).font(.caption).foregroundStyle(Color.ink2)
-                        Spacer(minLength: 8)
+                            .layoutPriority(1)
+                        // Whatever the row has left, not a fixed column: wide phones and small type show more.
                         Text(record.definition).font(.subheadline).foregroundStyle(Color.ink2)
-                            .lineLimit(1).frame(maxWidth: 170, alignment: .trailing)
+                            .lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.leading, 8)
                     } else {
                         Spacer(minLength: 8)
                     }

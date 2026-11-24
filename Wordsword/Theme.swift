@@ -60,10 +60,11 @@ enum Motion {
 }
 
 extension View {
-    /// Liquid Glass on the iOS 26 SDK; material glass on older toolchains.
+    /// Interactive Liquid Glass on the iOS 26 SDK (it flexes and lights under the finger, so it's for
+    /// controls only); material glass on older toolchains.
     @ViewBuilder func glassy(_ shape: some InsettableShape = Capsule()) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26, *) { self.glassEffect(.regular, in: shape) }
+        if #available(iOS 26, *) { self.glassEffect(.regular.interactive(), in: shape) }
         else { self.background(.ultraThinMaterial, in: shape) }
         #else
         self.background(.ultraThinMaterial, in: shape)
@@ -322,14 +323,62 @@ struct GlassIcon: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             Image(systemName: systemName)
                 .font(.title3.weight(.medium)).foregroundStyle(Color.ink)
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: 44, height: 44)
                 .glassy(Circle())
         }
-        .buttonStyle(PressStyle())
         .accessibilityLabel(label)
+        // Interactive glass does its own press; PressStyle on top would squash it twice.
+        if #available(iOS 26, *) { button.buttonStyle(.plain) } else { button.buttonStyle(PressStyle()) }
+    }
+}
+
+/// The search field: magnifier, the field, a trailing control, on interactive Liquid Glass (iOS 26+; the
+/// caret and keyboard mark focus, like the system search bar). Older systems get the `sheet` capsule whose
+/// `rule` edge turns `pen` on focus. Home's sheet and Define's bottom pill are both this, so searching
+/// looks and feels the same wherever it starts.
+struct SearchFieldShell<Field: View, Trailing: View>: View {
+    var focused: Bool
+    let field: Field
+    let trailing: Trailing
+
+    init(focused: Bool, @ViewBuilder field: () -> Field, @ViewBuilder trailing: () -> Trailing) {
+        self.focused = focused; self.field = field(); self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.body).foregroundStyle(Color.ink2)
+                .accessibilityHidden(true)
+            field
+            trailing
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .frame(minHeight: 44)
+        .searchFieldSurface(focused: focused)
+    }
+}
+
+private extension View {
+    @ViewBuilder func searchFieldSurface(focused: Bool) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { glassEffect(.regular.interactive(), in: .capsule) }
+        else { paperCapsule(focused: focused) }
+        #else
+        paperCapsule(focused: focused)
+        #endif
+    }
+
+    func paperCapsule(focused: Bool) -> some View {
+        background {
+            Capsule().fill(Color.sheet)
+                .overlay { Capsule().strokeBorder(focused ? Color.pen : Color.rule, lineWidth: 1) }
+        }
     }
 }
 

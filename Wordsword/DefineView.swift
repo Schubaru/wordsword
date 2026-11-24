@@ -3,7 +3,8 @@ import SwiftData
 
 /// The contained chat. No composer — every next step is a tap.
 /// Layout (Natural-AI style): the query lives at the top as tappable tokens (the chain), the answer arrives on a
-/// white sheet stacked over the ruled paper, follow-ups ride a carousel above one primary action.
+/// white sheet stacked over the ruled paper, and the follow-ups sit in the chat under the newest answer.
+/// Glass is only on what floats above the chat: back and the wordlist icon up top, the search pill at the bottom.
 struct DefineView: View {
     let word: String
     /// A chain being picked back up, oldest first, ending in `word`. Empty for a fresh lookup.
@@ -18,16 +19,36 @@ struct DefineView: View {
     @State private var current: Definition?
     @State private var currentWord: Word?
     @State private var altsTried = 0
-    @State private var synonymsShown = 4
-    @State private var busy = false
+    /// How far into the ranked synonyms "More like" has got. The headword shows none of its own.
+    @State private var synonymsShown = 0
+    @State private var dictionaryShown = false
     @State private var showLists = false
-    @State private var chainSaved = false
     @State private var sheetUp = false
+    /// The word being looked up while the chain is still empty: `word`, or what the search pill asked for.
+    @State private var lookingUp: String?
+    /// Which set of follow-up chips is on screen. Each answer deals a new round, so a chip's matched id
+    /// never collides with the bubble an earlier round's chip turned into.
+    @State private var round = 0
+    @State private var sends = 0
+    @State private var scrollAsk: UUID?
+    @State private var scrollTick = 0
+    @State private var query = ""
+    @FocusState private var searching: Bool
+    @Namespace private var sent
 
     struct Message: Identifiable {
-        enum Kind { case headword(Definition), user(String), text(String), didYouMean([String]), synonyms([String]), loading, end(String), miss(String) }
+        enum Kind { case headword(Definition), user(String), text(String), didYouMean([String]), synonyms([String]), loading(knight: Bool), end(String), miss(String) }
         let id = UUID()
-        let kind: Kind
+        var kind: Kind
+        /// A user bubble that was a follow-up chip: the chip's matched-geometry id, so the chip becomes it.
+        var chip: String? = nil
+    }
+
+    /// `rawValue` is the chip's stable key; `title` is what it says.
+    enum FollowUp: String, CaseIterable {
+        case explain = "Explain it differently", sentence = "Use it in a sentence", more = "More like", dictionary = "Dictionary definition"
+
+        func title(_ word: String) -> String { self == .more ? "More like \(word)" : rawValue }
     }
 
     var body: some View {
@@ -39,12 +60,13 @@ struct DefineView: View {
                     .offset(y: sheetUp ? 0 : 420)
             }
         }
-        .safeAreaInset(edge: .bottom) { dock }
+        .safeAreaInset(edge: .bottom) { searchPill }
         .toolbar(.hidden, for: .navigationBar)
         .swipeBack()
         .sheet(isPresented: $showLists) {
-            if let w = currentWord { AddToWordlistSheet(word: w) }
+            if let w = currentWord { AddToWordlistSheet(word: w, chain: chain) }
         }
+        .sensoryFeedback(.selection, trigger: sends)
         .task {
             withAnimation(anim(Motion.reveal)) { sheetUp = true }
             // Restore the trail before the lookup, so the tokens are already right while it loads
@@ -60,12 +82,13 @@ struct DefineView: View {
         .onChange(of: router.debug) { _, d in
             Task {
                 switch d {
-                case "sentence": await sentence()
-                case "explain":  await explain()
-                case "more":     await moreSynonyms()
+                case "sentence": await send(.sentence)
+                case "explain":  await send(.explain)
+                case "more":     await send(.more)
                 case "sheet":    showLists = true
                 case "unsheet":  showLists = false
                 case let s where s.hasPrefix("follow:"): await follow(String(s.dropFirst(7)))
+                case let s where s.hasPrefix("search:"): query = String(s.dropFirst(7)); search()
                 default: break
                 }
             }
@@ -73,7 +96,7 @@ struct DefineView: View {
         #endif
     }
 
-    // MARK: - header: glass back + the chain as tokens + save
+    // MARK: - header: glass back + the chain as tokens + glass wordlist
     private var header: some View {
         HStack(spacing: 10) {
             GlassIcon("chevron.left", "Back") { dismiss() }
@@ -86,7 +109,7 @@ struct DefineView: View {
                             token(w, current: i == chain.count - 1) { Task { await jump(to: i) } }
                                 .id(i)
                         }
-                        if chain.isEmpty { token(word.lowercased(), current: true) {} }
+                        if chain.isEmpty { token((lookingUp ?? word).lowercased(), current: true) {} }
                     }
                     .padding(.vertical, 2)
                 }
@@ -95,21 +118,26 @@ struct DefineView: View {
                 // nothing and the current word stays clipped off the trailing edge. Anchoring the
                 // scroll view itself means it's *born* showing the end of the chain, at any length.
                 // Only past one token: a lone word doesn't overflow, and anchoring it trailing just
-                // strands it against "Save chain" with a hole after the back button.
+                // strands it against the wordlist icon with a hole after the back button.
                 .defaultScrollAnchor(chain.count > 1 ? .trailing : .leading)
                 .onChange(of: chain.count) { _, n in withAnimation(anim(Motion.state)) { proxy.scrollTo(max(0, n - 1), anchor: .trailing) } }
             }
 
-            if chain.count > 1 {
-                Button(chainSaved ? "Saved" : "Save chain") { saveChain() }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.pen)
-                    .disabled(chainSaved)
-                    .transition(.opacity)
-            }
+            // Every word is already in All, so this only files it into a list — a top-bar action, not
+            // the page's loudest button. It fills in once the word is in one. Saving the chain lives in
+            // the same sheet.
+            GlassIcon(inAList ? "text.badge.checkmark" : "text.badge.plus",
+                      inAList ? "In a wordlist" : "Add to wordlist") { showLists = true }
+                .disabled(currentWord == nil)
+                .opacity(currentWord == nil ? 0.4 : 1)
         }
         .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 12)
         .animation(anim(Motion.state), value: chain.count)
     }
+
+    private static let end = "end"
+
+    private var inAList: Bool { !(currentWord?.wordlists.isEmpty ?? true) }
 
     private func token(_ w: String, current: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -128,16 +156,8 @@ struct DefineView: View {
     private func jump(to i: Int) async {
         guard i < chain.count - 1 else { return }
         let w = chain[i]
-        withAnimation(anim(Motion.state)) { chain = Array(chain.prefix(i + 1)); chainSaved = false }
-        append(.user(w))
-        await define(w)
-    }
-
-    private func saveChain() {
-        let list = Wordlist(name: chain.joined(separator: " → "))
-        context.insert(list)
-        list.words = chain.compactMap { Word.find($0, in: context) }
-        withAnimation(anim(Motion.state)) { chainSaved = true }
+        withAnimation(anim(Motion.state)) { chain = Array(chain.prefix(i + 1)) }
+        await define(w, ask: ask(w))
     }
 
     // MARK: - the sheet: the chat, on a white sheet over the paper
@@ -146,11 +166,28 @@ struct DefineView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     ForEach(messages) { m in bubble(m).id(m.id) }
+                    if !followUps.isEmpty { followUpChips.transition(.opacity) }
+                    // The end of the chat. The sheet runs under the floating search pill (that's what the
+                    // glass is for), which sits ~84pt off the screen's bottom edge, so the end has to be
+                    // taller than that or the last chips park under the pill.
+                    Color.clear.frame(height: 96).id(Self.end)
                 }
-                .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.top, 26)
             }
-            .onChange(of: messages.count) { _, _ in
-                withAnimation(anim(Motion.state)) { proxy.scrollTo(messages.last?.id, anchor: .bottom) }
+            .scrollDismissesKeyboard(.interactively)
+            // A new turn scrolls to its question, so the answer reads from its first line. `scrollTo`
+            // with a top anchor does nothing when there isn't enough below the question to lift it that
+            // far, so go to the end first (always possible, and then the question is on screen anyway),
+            // then try the top. Asked again when the answer lands, a beat late so it's laid out first.
+            .onChange(of: scrollTick) {
+                guard let id = scrollAsk else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(60))
+                    withAnimation(anim(Motion.state)) {
+                        proxy.scrollTo(Self.end, anchor: .bottom)
+                        proxy.scrollTo(id, anchor: .top)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -158,20 +195,71 @@ struct DefineView: View {
         .ignoresSafeArea(edges: .bottom)
     }
 
+    // MARK: - follow-ups: the next taps, under the newest answer only
+    /// Only when the newest thing in the chat is an answer about `current`: nothing while one is on its
+    /// way (so taps can't stack), nothing after a miss or a did-you-mean. "More like" only while there are
+    /// more, the dictionary's wording only until it's been shown.
+    private var followUps: [FollowUp] {
+        guard let d = current, !busy, let last = messages.last else { return [] }
+        switch last.kind {
+        case .didYouMean, .miss: return []
+        default:
+            return FollowUp.allCases.filter {
+                switch $0 {
+                case .more: d.synonyms.count > synonymsShown
+                case .dictionary: !dictionaryShown && dictionaryWording(d) != nil
+                default: true
+                }
+            }
+        }
+    }
+
+    /// The dictionary's own first sense, before Simplifier made it plain.
+    private func dictionaryWording(_ d: Definition) -> String? {
+        guard let raw = d.senses.first?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        let s = raw.prefix(1).uppercased() + raw.dropFirst()
+        return s.last.map { ".!?".contains($0) } == true ? s : s + "."
+    }
+
+    private var busy: Bool {
+        messages.contains { if case .loading = $0.kind { return true }; return false }
+    }
+
+    /// Stacked on the trailing edge, one per line like replies you could send: these are things you could
+    /// say. Ink on paper, not glass — they're part of the conversation, not controls floating over it.
+    /// The one you tap becomes your bubble.
+    private var followUpChips: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            ForEach(followUps, id: \.self) { f in
+                Button { Task { await send(f) } } label: {
+                    Text(f.title(current?.word ?? ""))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.pen)
+                        .padding(.horizontal, 14).frame(minHeight: 36)
+                        .background(Color.sheet, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.rule))
+                        .matchedGeometryEffect(id: "\(round)-\(f.rawValue)", in: sent)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
     // MARK: - bubbles
     @ViewBuilder private func bubble(_ m: Message) -> some View {
         switch m.kind {
         case .headword(let d):
-            HeadwordBubble(definition: d, reduceMotion: reduceMotion) { syn in
-                Task { await follow(syn) }
-            }
+            HeadwordBubble(definition: d, reduceMotion: reduceMotion)
         case .user(let t):
-            HStack { Spacer()
-                Text(t).font(.subheadline.weight(.medium)).foregroundStyle(Color.onPen)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Color.pen, in: Capsule())
+            HStack { Spacer(minLength: 48)
+                Text(t).font(.subheadline.weight(.semibold)).foregroundStyle(Color.onPen)
+                    .padding(.horizontal, 14).frame(minHeight: 36)
+                    .background(Color.pen, in: .rect(cornerRadius: 18, style: .continuous))
+                    .matchedGeometryEffect(id: m.chip ?? m.id.uuidString, in: sent)
             }
-            .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
+            .transition(m.chip == nil ? .scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity) : .opacity)
         case .text(let t):
             Text(t).font(.define).foregroundStyle(Color.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -190,8 +278,8 @@ struct DefineView: View {
             }
         case .synonyms(let s):
             FlowChips(items: s, style: .quiet, staggered: !reduceMotion) { syn in Task { await follow(syn) } }
-        case .loading:
-            ThinkingKnight(reduceMotion: reduceMotion)
+        case .loading(let knight):
+            ThinkingKnight(knight: knight, reduceMotion: reduceMotion)
         case .end(let t):
             HStack(spacing: 8) {
                 Image(systemName: "checkmark").font(.footnote.weight(.bold))
@@ -204,80 +292,91 @@ struct DefineView: View {
         }
     }
 
-    // MARK: - dock: follow-ups carousel + the one primary action
-    private var dock: some View {
-        VStack(spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    chip("Explain it differently") { await explain() }
-                    chip("Use it in a sentence") { await sentence() }
-                    chip("More synonyms") { await moreSynonyms() }
+    // MARK: - the search pill: a new word, right here
+    /// The same field as Home's search, floating on glass over the chat. Submitting starts a fresh chat
+    /// for that word — a new search, not another link in this chain.
+    private var searchPill: some View {
+        SearchFieldShell(focused: searching) {
+            TextField("", text: $query, prompt: Text("Search a word").foregroundStyle(Color.ink2.opacity(0.8)))
+                .font(.body).foregroundStyle(Color.ink)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($searching)
+                .onSubmit(search)
+                .accessibilityLabel("Look up another word")
+        } trailing: {
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.body).foregroundStyle(Color.ink2)
+                        .frame(width: 36, height: 44)
                 }
-                .padding(.horizontal, 16)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear")
+                .transition(.opacity)
             }
-            .scrollClipDisabled()   // the chips' shadows would otherwise be cut flat at the row's top and bottom
-            .disabled(busy || current == nil)
-            .opacity(current == nil ? 0.5 : 1)
-
-            HStack(spacing: 10) {
-                Button { showLists = true } label: {
-                    Label("Add to wordlist", systemImage: "text.badge.plus")
-                        .font(.body.weight(.semibold)).foregroundStyle(Color.onPen)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Color.pen, in: Capsule())
-                }
-                .buttonStyle(PressStyle())
-                .disabled(currentWord == nil)
-                .opacity(currentWord == nil ? 0.5 : 1)
-
-                Button { router.path = []; router.focusInput = true } label: {
-                    Image(systemName: "checkmark").font(.title3.weight(.semibold)).foregroundStyle(Color.ink)
-                        .frame(width: 50, height: 50).glassy(Circle())
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel("Look up a new word")
-            }
-            .padding(.horizontal, 16)
         }
-        .padding(.top, 8).padding(.bottom, 6)
-        .background {
-            LinearGradient(colors: [Color.sheet.opacity(0), Color.sheet, Color.sheet], startPoint: .top, endPoint: .bottom)
-                .padding(.top, -20)
-                .ignoresSafeArea()
-        }
-        .animation(anim(Motion.state), value: current == nil)
+        .animation(anim(Motion.state), value: query.isEmpty)
+        .padding(.horizontal, 16).padding(.bottom, 6)
     }
 
-    private func chip(_ title: String, _ action: @escaping () async -> Void) -> some View {
-        Button { Task { await action() } } label: {
-            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Color.pen)
-                .padding(.horizontal, 14).frame(minHeight: 40)
-                .background {
-                    // Frosted sheet: the definition scrolls under the dock, so the chip is nearly opaque
-                    // over a blur rather than a see-through wash.
-                    Capsule().fill(.ultraThinMaterial)
-                        .overlay { Capsule().fill(Color.sheet.opacity(0.9)) }
-                        .overlay { Capsule().strokeBorder(Color.rule, lineWidth: 1) }
-                        .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
-                        .shadow(color: .black.opacity(0.08), radius: 8, y: 4)
-                }
+    private func search() {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        query = ""; searching = false
+        withAnimation(anim(Motion.state)) {
+            messages = []; chain = []; current = nil; currentWord = nil; lookingUp = q
         }
-        .buttonStyle(PressStyle())
+        Task { await define(q) }
     }
 
     // MARK: - actions
     private func anim(_ a: Animation) -> Animation { reduceMotion ? .linear(duration: 0.12) : a }
 
-    private func append(_ k: Message.Kind) {
-        withAnimation(anim(Motion.reveal)) { messages.append(Message(kind: k)) }
+    /// Your side of the chat. Returns its id so the answer can scroll back to it.
+    private func ask(_ t: String, chip: String? = nil) -> UUID {
+        let m = Message(kind: .user(t), chip: chip)
+        withAnimation(anim(Motion.reveal)) { messages.append(m) }
+        scroll(to: m.id); sends += 1
+        return m.id
     }
-    private func dropLoading() { messages.removeAll { if case .loading = $0.kind { return true }; return false } }
 
-    private func define(_ raw: String) async {
+    private func scroll(to id: UUID) { scrollAsk = id; scrollTick += 1 }
+
+    /// Holds the answer's place: whatever happens in the meantime, the answer lands right here.
+    private func placeholder(knight: Bool) -> UUID {
+        let m = Message(kind: .loading(knight: knight))
+        withAnimation(anim(Motion.reveal)) { messages.append(m) }
+        return m.id
+    }
+
+    /// Fills a placeholder in place (or drops it), deals the next round of follow-ups, and brings the
+    /// question that asked for it back to the top.
+    private func resolve(_ slot: UUID, _ kind: Message.Kind?, ask: UUID? = nil) {
+        withAnimation(anim(Motion.reveal)) {
+            if let i = messages.firstIndex(where: { $0.id == slot }) {
+                if let kind { messages[i].kind = kind } else { messages.remove(at: i) }
+            }
+            round += 1
+        }
+        if let ask { scroll(to: ask) }
+        if let kind { announce(kind) }
+    }
+
+    private func announce(_ k: Message.Kind) {
+        let s: String? = switch k {
+        case .headword(let d): "\(d.word). \(d.simple ?? "")"
+        case .text(let t), .end(let t), .miss(let t): t
+        case .synonyms(let s): s.joined(separator: ", ")
+        case .didYouMean(let s): "Did you mean " + s.joined(separator: " or ")
+        default: nil
+        }
+        if let s { AccessibilityNotification.Announcement(s).post() }
+    }
+
+    private func define(_ raw: String, ask: UUID? = nil) async {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        busy = true; defer { busy = false }
-        append(.loading)
-        altsTried = 0; synonymsShown = 4
+        let slot = placeholder(knight: true)
+        altsTried = 0; synonymsShown = 0; dictionaryShown = false
 
         // Already in the library → instant & offline.
         if let w = Word.find(text, in: context) {
@@ -297,7 +396,7 @@ struct DefineView: View {
             let d = Definition(word: w.text, partOfSpeech: w.partOfSpeech, senses: [w.rawDefinition],
                                example: w.example, synonyms: w.synonyms,
                                respelling: w.respelling, audio: w.audioURL)
-            finish(d, w)
+            finish(d, w, slot, ask)
             return
         }
         switch await Dictionary.lookup(text) {
@@ -311,68 +410,80 @@ struct DefineView: View {
             if let r = d.respelling { w.addTag("pron", r, in: context) }
             if let a = d.audio { w.addTag("audio", a.absoluteString, in: context) }
             w.setSynonyms(Array(d.synonyms.prefix(12)), in: context)
-            finish(d, w)
+            finish(d, w, slot, ask)
         case .suggestions(let s):
-            dropLoading(); append(.didYouMean(s))
+            resolve(slot, .didYouMean(s), ask: ask)
         case .notFound:
-            dropLoading(); append(.miss("I couldn't find \"\(text)\" anywhere. Try another spelling, or a different word."))
+            resolve(slot, .miss("I couldn't find \"\(text)\" anywhere. Try another spelling, or a different word."), ask: ask)
         case .offline:
-            dropLoading(); append(.miss("You're offline — I can only show words already in your library right now."))
+            resolve(slot, .miss("You're offline — I can only show words already in your library right now."), ask: ask)
         }
     }
 
-    private func finish(_ d: Definition, _ w: Word) {
+    private func finish(_ d: Definition, _ w: Word, _ slot: UUID, _ ask: UUID?) {
         var d = d; d.simple = w.definition
         current = d; currentWord = w
         Speaker.shared.prefetch(d.audio)   // warm it while they read, so the tap plays instead of waiting
-        if chain.last != d.word { withAnimation(anim(Motion.state)) { chain.append(d.word); chainSaved = false } }
-        dropLoading(); append(.headword(d))
+        if chain.last != d.word { withAnimation(anim(Motion.state)) { chain.append(d.word) } }
+        resolve(slot, .headword(d), ask: ask)
     }
 
     /// A synonym tap or a "did you mean" pick: continue in the same chat.
     private func follow(_ next: String, asUser: Bool = true) async {
-        if asUser { append(.user(next)) }
-        await define(next)
+        await define(next, ask: asUser ? ask(next) : nil)
     }
 
-    private func explain() async {
+    /// A follow-up chip. The answer is about the word it was asked about, wherever the chat has gone since.
+    private func send(_ f: FollowUp) async {
         guard let d = current else { return }
-        append(.user("Explain it differently")); busy = true
-        let t = await Simplifier.explainDifferently(d, tried: altsTried); altsTried += 1
-        busy = false; append(.text(t))
-    }
-
-    private func sentence() async {
-        guard let d = current else { return }
-        append(.user("Use it in a sentence")); busy = true
-        let t = await Simplifier.sentence(d)
-        busy = false
-        if let t { append(.text(t)) } else { append(.end("The dictionary has no example sentence for \(d.word)")) }
-    }
-
-    private func moreSynonyms() async {
-        // The ranked list is the whole pool: anything Datamuse has past it belongs to another sense.
-        guard let d = current else { return }
-        append(.user("More synonyms"))
-        let next = Array(d.synonyms.dropFirst(synonymsShown).prefix(6))
-        if next.isEmpty { append(.end("That's everything I've got for \(d.word)")); return }
-        synonymsShown += next.count
-        append(.synonyms(next))   // tappable, so the chain can keep going
+        let chip = "\(round)-\(f.rawValue)"
+        switch f {
+        case .more:
+            // The ranked list is the whole pool: anything Datamuse has past it belongs to another sense.
+            let next = Array(d.synonyms.dropFirst(synonymsShown).prefix(6))
+            guard !next.isEmpty else { return }
+            let q = ask(f.title(d.word), chip: chip)
+            synonymsShown += next.count
+            resolve(placeholder(knight: false), .synonyms(next), ask: q)   // tappable, so the chain can keep going
+            return
+        case .dictionary:
+            guard let t = dictionaryWording(d) else { return }
+            let q = ask(f.title(d.word), chip: chip)
+            dictionaryShown = true
+            resolve(placeholder(knight: false), .text(t), ask: q)
+            return
+        default: break
+        }
+        let q = ask(f.title(d.word), chip: chip)
+        let slot = placeholder(knight: false)
+        if f == .explain {
+            let t = await Simplifier.explainDifferently(d, tried: altsTried); altsTried += 1
+            resolve(slot, .text(t), ask: q)
+        } else if let t = await Simplifier.sentence(d) {
+            resolve(slot, .text(t), ask: q)
+        } else {
+            resolve(slot, .end("The dictionary has no example sentence for \(d.word)"), ask: q)
+        }
     }
 }
 
-// MARK: - loading: the knight thinks (jabs) while we look it up
+// MARK: - loading: the knight thinks (jabs) while we look a word up; a follow-up just gets the pulse
 private struct ThinkingKnight: View {
+    var knight = true
     let reduceMotion: Bool
     @State private var jab = false
     var body: some View {
         HStack(spacing: 12) {
-            KnightDoodle(pose: jab ? .jab : .idle, color: .ink, accent: .pen)
-                .frame(width: 52, height: 52)
-                .animation(Motion.state, value: jab)
+            if knight {
+                KnightDoodle(pose: jab ? .jab : .idle, color: .ink, accent: .pen)
+                    .frame(width: 52, height: 52)
+                    .animation(Motion.state, value: jab)
+            }
             Text("…").font(.title3.weight(.bold)).foregroundStyle(Color.ink2)
                 .padding(.horizontal, 14).padding(.vertical, 6)
                 .background(Color.penWash, in: Capsule())
+                .opacity(knight || !jab ? 1 : 0.45)
+                .animation(Motion.state, value: jab)
         }
         .task {
             guard !reduceMotion else { return }
@@ -381,7 +492,7 @@ private struct ThinkingKnight: View {
                 jab.toggle()
             }
         }
-        .accessibilityLabel("Looking it up")
+        .accessibilityLabel(knight ? "Looking it up" : "Thinking")
         .transition(.opacity)
     }
 }
@@ -390,7 +501,6 @@ private struct ThinkingKnight: View {
 private struct HeadwordBubble: View {
     let definition: Definition
     let reduceMotion: Bool
-    let onSynonym: (String) -> Void
     @State private var slash: CGFloat = 0
     @State private var shown = false
 
@@ -410,13 +520,6 @@ private struct HeadwordBubble: View {
             Text(simple).font(.define).foregroundStyle(Color.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .opacity(shown ? 1 : 0).offset(y: shown ? 0 : 6)
-            if !definition.synonyms.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Similar").font(.caption.weight(.semibold)).foregroundStyle(Color.ink2)
-                    FlowChips(items: Array(definition.synonyms.prefix(4)), style: .quiet, staggered: !reduceMotion, action: onSynonym)
-                }
-                .opacity(shown ? 1 : 0)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
@@ -472,20 +575,27 @@ struct FlowChips: View {
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        arrange(proposal.width ?? 0, subviews).size
+        arrange(proposal.width ?? .infinity, subviews).size
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (i, p) in arrange(bounds.width, subviews).points.enumerated() {
-            subviews[i].place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y), proposal: .unspecified)
+            subviews[i].place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y), proposal: fit(bounds.width))
         }
     }
+    /// Offered the row's width, not an unbounded one, so a chip longer than the row (big Dynamic Type)
+    /// wraps its text instead of running off the edge.
+    private func fit(_ width: CGFloat) -> ProposedViewSize { ProposedViewSize(width: width.isFinite ? width : nil, height: nil) }
     private func arrange(_ width: CGFloat, _ subviews: Subviews) -> (size: CGSize, points: [CGPoint]) {
-        var pts: [CGPoint] = []; var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
+        var pts: [CGPoint] = []; var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, widest: CGFloat = 0
+        func endRow() {
+            widest = max(widest, x - spacing)
+        }
         for s in subviews {
-            let sz = s.sizeThatFits(.unspecified)
-            if x + sz.width > width, x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
+            let sz = s.sizeThatFits(fit(width))
+            if x + sz.width > width, x > 0 { endRow(); x = 0; y += rowH + spacing; rowH = 0 }
             pts.append(CGPoint(x: x, y: y)); x += sz.width + spacing; rowH = max(rowH, sz.height)
         }
-        return (CGSize(width: width, height: y + rowH), pts)
+        if !pts.isEmpty { endRow() }
+        return (CGSize(width: width.isFinite ? width : widest, height: y + rowH), pts)
     }
 }
