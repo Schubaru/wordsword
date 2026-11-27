@@ -63,14 +63,22 @@ enum Motion {
 
 extension View {
     /// Interactive Liquid Glass on the iOS 26 SDK (it flexes and lights under the finger, so it's for
-    /// controls only); material glass on older toolchains.
-    @ViewBuilder func glassy(_ shape: some InsettableShape = Capsule()) -> some View {
+    /// controls only); material glass on older toolchains. `tint` fills it: a control that's switched
+    /// on goes pen, the colour of the live thing.
+    @ViewBuilder func glassy(_ shape: some InsettableShape = Capsule(), tint: Color? = nil) -> some View {
+        let rimmed = glassRim(shape, visible: tint == nil)
         #if compiler(>=6.2)
-        if #available(iOS 26, *) { self.glassEffect(.regular.interactive(), in: shape) }
-        else { self.background(.ultraThinMaterial, in: shape) }
+        if #available(iOS 26, *) { rimmed.glassEffect(.regular.tint(tint).interactive(), in: shape) }
+        else { rimmed.background(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.ultraThinMaterial), in: shape) }
         #else
-        self.background(.ultraThinMaterial, in: shape)
+        rimmed.background(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.ultraThinMaterial), in: shape)
         #endif
+    }
+
+    /// Clear glass on white paper has no edge, so glass controls carry the same 1pt `rule` hairline as
+    /// every other container on the page. It's drawn as the glass's content, so it flexes with it.
+    func glassRim(_ shape: some InsettableShape, visible: Bool = true) -> some View {
+        overlay { shape.strokeBorder(Color.rule, lineWidth: 1).opacity(visible ? 1 : 0).allowsHitTesting(false) }
     }
 
     /// Ruled-paper hairline under a row.
@@ -357,6 +365,11 @@ struct SearchFieldShell<Field: View>: View {
     let clear: () -> Void
 
     static var restMargin: CGFloat { 40 }
+    /// False while the bar and bubble are moving. The bubble keeps its own glass then, so the container
+    /// melts it into the bar as they meet (and pinches it off as they part), and the hairlines step
+    /// aside so they don't cut across the joining glass. Once still, a merged bubble gives up its glass
+    /// — one shape, one highlight, no ring — and the rims come back.
+    @State private var settled = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 44
 
@@ -381,13 +394,14 @@ struct SearchFieldShell<Field: View>: View {
                 .padding(.leading, 12)
                 .padding(.trailing, merged ? height : 12)
                 .frame(minHeight: height)
-                .searchSurface(Capsule(), focused: focused, paper: true)
+                .searchSurface(Capsule(), focused: focused, paper: true, rim: settled, glass: true)
 
                 Button(action: merged && hasText ? clear : mic) {
                     bubbleIcon
                         .frame(width: height, height: height)
                         .contentShape(Circle())
-                        .searchSurface(Circle(), focused: false, paper: !merged)
+                        .searchSurface(Circle(), focused: false, paper: !merged,
+                                       rim: !merged && settled, glass: !(merged && settled))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(merged && hasText ? "Clear" : listening ? "Stop listening" : "Speak a word")
@@ -395,6 +409,16 @@ struct SearchFieldShell<Field: View>: View {
         }
         .padding(.horizontal, merged ? 0 : max(0, Self.restMargin - margin))
         .animation(reduceMotion ? nil : Motion.merge, value: merged)
+        .onChange(of: merged) {
+            guard !reduceMotion else { return }
+            withAnimation(Motion.feedback) { settled = false }
+        }
+        .task(id: merged) {
+            // ponytail: fixed wait ≈ Motion.merge reaching its target; retune both together.
+            try? await Task.sleep(for: .seconds(0.4))
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.state) { settled = true }
+        }
     }
 
     /// On its own it's ink, like the other glass buttons; inside the bar it steps back to the field's
@@ -423,11 +447,17 @@ private struct GlassGroup<Content: View>: View {
 
 private extension View {
     /// Glass on iOS 26 (shapes in one `GlassGroup` melt together); a paper `sheet` before that, which
-    /// `paper: false` leaves off — paper can't melt, so the merged bubble just sits inside the bar.
-    @ViewBuilder func searchSurface(_ shape: some InsettableShape, focused: Bool, paper: Bool) -> some View {
+    /// `paper: false` leaves off — paper can't melt, so the merged bubble just sits inside the bar (and
+    /// on glass, drops its rim there, or the bar shows a ring around its own button).
+    /// `rim` and `glass` are the glass side only: the hairline, and whether this shape has glass of its
+    /// own (`.identity` hands it to whatever it has melted into).
+    @ViewBuilder func searchSurface(_ shape: some InsettableShape, focused: Bool, paper: Bool,
+                                    rim: Bool, glass: Bool) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26, *) { glassEffect(.regular.interactive(), in: shape) }
-        else { paperSurface(shape, focused: focused, visible: paper) }
+        if #available(iOS 26, *) {
+            glassRim(shape, visible: rim)
+                .glassEffect(glass ? .regular.interactive() : .identity, in: shape)
+        } else { paperSurface(shape, focused: focused, visible: paper) }
         #else
         paperSurface(shape, focused: focused, visible: paper)
         #endif

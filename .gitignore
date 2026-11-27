@@ -9,3 +9,5 @@ xcuserdata/
 
 # Impeccable review captures — regenerated each run
 .impeccable/review/
+.vercel
+.env*

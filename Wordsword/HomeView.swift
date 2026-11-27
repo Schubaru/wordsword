@@ -1,13 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// The grab handle's row. Also the sheet's minimum presence on screen: when Home pushes the sheet
-/// down to make room for the keyboard, this is what's left of it.
-private let sheetGrabber: CGFloat = 27
-
 /// Home = a sheet of ruled paper (the word of the day, and whatever else gets written on the page)
-/// with a sheet you can pull up from the bottom. The sheet is where words are looked up: a search
-/// field pinned at its top, your recent words under it. Natural-AI layout, wordsword content.
+/// with the search floating at the bottom: the bar, the mic, and a clock that slides your past words
+/// up on a sheet behind them. Natural-AI layout, wordsword content.
 /// The mic in the search field listens for a spoken word instead (see `Voice.swift`).
 struct HomeView: View {
     @Environment(Router.self) private var router
@@ -17,9 +13,11 @@ struct HomeView: View {
     @Query(sort: \Word.lastLookedUp, order: .reverse) private var words: [Word]
     @State private var input = ""
     @State private var limit = 10
-    /// Home is born at rest: the page shows, the sheet peeks. Focusing the field (a tap, the search
-    /// widget) expands it.
+    /// The history sheet is up. Only the clock opens it; the clock, the handle, the paper or a trip to
+    /// a word puts it away. Typing doesn't touch it.
     @State private var expanded = false
+    /// Bumped each time the clock opens history: its hands wind back.
+    @State private var rewind = 0
     @State private var voice = VoiceListener()
     @State private var hint: String?
     @State private var hintOffersSettings = false
@@ -32,11 +30,10 @@ struct HomeView: View {
     @State private var trail: [String] = []
     @FocusState private var focused: Bool
 
-    /// How much list shows under the search field at rest: the previous word and the next one down.
-    /// A chain adds its "from …" line, so the peek grows with it rather than clipping that row out of
-    /// view — and the whole number is scaled, so two rows stay two rows at accessibility sizes.
-    @ScaledMetric(relativeTo: .body) private var rowsPeek: CGFloat = 100
-    @ScaledMetric(relativeTo: .body) private var chainLine: CGFloat = 20
+    /// The search row's height, the bar's (`SearchFieldShell`), so the clock is the mic's size.
+    @ScaledMetric(relativeTo: .body) private var barHeight: CGFloat = 44
+    /// Room under the history list for the search row floating over it, the home indicator, and a gap.
+    @ScaledMetric(relativeTo: .body) private var underRow: CGFloat = 140
 
     /// College rule, scaled with the text size — the writing grows, so the lines it sits on grow with
     /// it. Everything written on the paper is a whole number of these.
@@ -59,8 +56,7 @@ struct HomeView: View {
     /// arrive outside `withAnimation`, so the banner used to blink out instead of leaving.
     @State private var showBanner = false
     @State private var bannerHeight: CGFloat = 0
-    private var bannerWanted: Bool { !expanded && wotdDismissedOn != day }
-    private var sheetPeek: CGFloat { trail.count > 1 ? rowsPeek + chainLine : rowsPeek }
+    private var bannerWanted: Bool { !expanded && !focused && wotdDismissedOn != day }
 
     /// 0 → typing, 1 → mic committed. Everything that recedes for voice reads this directly, so the
     /// whole transition tracks the finger instead of snapping when a timer fires.
@@ -80,7 +76,7 @@ struct HomeView: View {
             ZStack(alignment: .top) {
                 PaperBackground(spacing: rule, topInset: gridTop.truncatingRemainder(dividingBy: rule) - rule)
                     .contentShape(Rectangle())
-                    .onTapGesture { focused = false }
+                    .onTapGesture { focused = false; closeHistory() }
                     .ignoresSafeArea(.keyboard)
 
                 VStack(alignment: .leading, spacing: 0) {
@@ -97,21 +93,42 @@ struct HomeView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 20)
+                // The page stays put under the keyboard. The games run taller than what's left above
+                // it; without a zero minimum they hold Home open past the keyboard and the whole
+                // screen re-centres, shoving the header under the status bar and the search row
+                // under the keys.
+                .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
 
-                // The sheet holds the search: the field is pinned under the grabber and the list
-                // scrolls beneath it. It rides above the keyboard on its own (the container shrinks),
-                // so typing never has to push it out of the way.
-                BottomSheet(expanded: $expanded, peek: sheetPeek) {
-                    searchBlock
-                } content: {
+                // History: off screen until the clock calls it, then up under the header, sliding in
+                // behind the search row, which stays where it is.
+                BottomSheet(expanded: $expanded) {
                     sheetContent
-                        // Voice gets the sheet: the list recedes and only the field and its line stay.
+                        // Voice gets the screen: the list recedes and only the field and its line stay.
                         .opacity(1 - toVoice)
                         .allowsHitTesting(toVoice == 0)
                 } onGrab: {
                     // Reaching for the handle IS the request to stop typing.
                     focused = false
                 }
+
+                // Whatever's under the row fades out behind it (the history list, or the games while
+                // the row rides the keyboard), so no words read through the glass or peek out below it.
+                // At rest over the page there's nothing under it to hide.
+                let under = expanded ? Color.sheet : Color.page
+                LinearGradient(stops: [.init(color: under.opacity(0), location: 0),
+                                       .init(color: under, location: 0.45)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: underRow)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea(.container, edges: .bottom)
+                    .opacity(expanded || focused ? 1 : 0)
+                    .animation(reduceMotion ? nil : Motion.state, value: expanded || focused)
+                    .allowsHitTesting(false)
+
+                // The search row floats at the bottom over everything, page or history, and rides up
+                // on the keyboard (this layer keeps the keyboard's safe area; the paper ignores it).
+                searchBlock
+                    .frame(maxHeight: .infinity, alignment: .bottom)
 
                 // Always laid out, parked above the screen when it isn't down: it's measured and its
                 // meaning is fetched before the first drop, so it never grows on the way in, and it
@@ -184,12 +201,6 @@ struct HomeView: View {
                 withAnimation(reduceMotion ? nil : Motion.sheet) { expanded = false }
             }
         }
-        // Typing opens the sheet all the way, whichever way focus arrived (a tap on the field, a deep
-        // link, a voice miss): the field moves up under the header and the list fills what's left
-        // above the keyboard. Losing focus leaves the sheet where it is — a scroll that dismissed
-        // the keyboard mid-list must not snap the list away from under the finger; the handle is
-        // how the sheet goes down.
-        .onChange(of: focused) { _, f in if f { withAnimation(reduceMotion ? nil : Motion.sheet) { expanded = true } } }
         .onChange(of: input) { _, v in
             if !alternates.isEmpty, v != voiceText { withAnimation(Motion.state) { alternates = [] } }
         }
@@ -242,17 +253,46 @@ struct HomeView: View {
         }
     }
 
-    // MARK: the search — pinned at the top of the sheet. The whole point of the home page.
-    /// The field, then whatever it has to say: the listening line, a voice hint, did-you-mean.
-    /// At rest that's nothing — the recent words start right under the field.
+    // MARK: the search — floating at the bottom of the screen. The whole point of the home page.
+    /// The row (bar · mic · clock), and above it whatever the field has to say: the listening line, a
+    /// voice hint, did-you-mean. At rest that's nothing.
     private var searchBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            searchField
+        VStack(alignment: .leading, spacing: 10) {
             caption
-            if !alternates.isEmpty { didYouMean.padding(.top, 10).padding(.bottom, 6) }
+            HStack(spacing: 12) {
+                searchField
+                historyButton
+            }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 2)
+        .padding(.bottom, 8)
+    }
+
+    /// The clock: past words. Switched on (pen glass) while the history sheet is up, and its hands
+    /// wind back as the sheet rises. Same size and ink as the mic beside it.
+    private var historyButton: some View {
+        Button {
+            if !expanded { focused = false; rewind += 1 }
+            withAnimation(reduceMotion ? nil : Motion.sheet) { expanded.toggle() }
+        } label: {
+            Image(systemName: "clock")
+                .font(.body.weight(.medium))
+                .foregroundStyle(expanded ? Color.onPen : Color.ink)
+                .windBack(rewind, active: !reduceMotion)
+                .frame(width: barHeight, height: barHeight)
+                .contentShape(Circle())
+                .glassy(Circle(), tint: expanded ? .pen : nil)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("History")
+        .accessibilityHint(expanded ? "Hides your past words" : "Shows your past words")
+        .accessibilityAddTraits(expanded ? .isSelected : [])
+        .sensoryFeedback(.selection, trigger: expanded)
+    }
+
+    private func closeHistory() {
+        guard expanded else { return }
+        withAnimation(reduceMotion ? nil : Motion.sheet) { expanded = false }
     }
 
     /// The search bar (`SearchFieldShell`): at rest a shorter pill with the mic beside it, and one wide
@@ -262,7 +302,8 @@ struct HomeView: View {
                          merged: focused || !input.isEmpty || toVoice > 0,
                          hasText: !input.isEmpty,
                          listening: toVoice > 0,
-                         margin: 20) {
+                         // The row already holds the clock inside Home's margin: no extra inset at rest.
+                         margin: SearchFieldShell<EmptyView>.restMargin) {
             inputLine
         } mic: {
             if toVoice > 0 { voice.finish() } else { listen() }
@@ -325,9 +366,11 @@ struct HomeView: View {
         .animation(reduceMotion ? nil : Motion.state, value: input.isEmpty)
     }
 
-    /// What the field has to say, under it. Listening, it's the pen line that moves with your voice
-    /// plus a caption that says so — motion is never the only signal the mic is live. A voice miss or
-    /// a blocked mic puts its hint here for a few seconds. At rest it's nothing at all.
+    /// What the field has to say, above it. Listening, it's the pen line that moves with your voice
+    /// plus a caption that says so — motion is never the only signal the mic is live (the page has
+    /// already faded, so it's written straight on the paper). A voice miss, a blocked mic or
+    /// did-you-mean lands on a small sheet, since the page under it is still showing. At rest it's
+    /// nothing at all.
     @ViewBuilder private var caption: some View {
         if toVoice > 0 {
             VStack(alignment: .leading, spacing: 4) {
@@ -340,17 +383,22 @@ struct HomeView: View {
                     .opacity(fadeIn(toVoice))
             }
             .padding(.horizontal, 12)
-            .padding(.top, 8)
             .transition(.opacity)
-        } else if let hint {
-            // Side by side while it fits; stacked once the text size says it doesn't.
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) { hintText(hint); settingsLink }
-                VStack(alignment: .leading, spacing: 4) { hintText(hint); settingsLink }
+        } else if hint != nil || !alternates.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                if let hint {
+                    // Side by side while it fits; stacked once the text size says it doesn't.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) { hintText(hint); settingsLink }
+                        VStack(alignment: .leading, spacing: 4) { hintText(hint); settingsLink }
+                    }
+                }
+                if !alternates.isEmpty { didYouMean }
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .transition(.opacity)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sheetSurface(radius: 20)
+            .transition(.opacity.combined(with: .offset(y: 6)))
         }
     }
 
@@ -378,12 +426,11 @@ struct HomeView: View {
                 go()
             }
         }
-        .transition(.opacity.combined(with: .offset(y: 6)))
     }
 
     // MARK: - keyboard
-    // The sheet sits above the keyboard by itself (its container shrinks with it), so there is no
-    // choreography left: focus the field, and `onChange(of: focused)` opens the sheet with it.
+    // The search row sits above the keyboard by itself (its layer keeps the keyboard safe area), so
+    // there is no choreography: focus the field.
     private func raiseKeyboard() { focused = true }
 
     private func go() {
@@ -459,12 +506,12 @@ struct HomeView: View {
         UIApplication.shared.open(url)
     }
 
-    // MARK: the sheet — recent words under the search, where you left off first
+    // MARK: the history sheet — your past words, where you left off first
     @ViewBuilder private var sheetContent: some View {
         history
             .padding(.horizontal, 20)
             .padding(.top, 4)
-            .padding(.bottom, 40)
+            .padding(.bottom, underRow)      // the last row scrolls clear of the search row over it
     }
 
     private func accessibleTrail(_ last: String) -> String {
@@ -563,86 +610,70 @@ struct HomeView: View {
     }
 }
 
-// MARK: - Bottom sheet (Natural-style): peeks at the bottom, drag up to expand, scrolls when expanded.
-/// `pinned` sits under the grabber and never scrolls — the search field lives there; `content` is
-/// the list beneath it. `peek` is how much of the *content* shows at rest; the grabber and the
-/// pinned block are measured and always show.
-struct BottomSheet<Pinned: View, Content: View>: View {
+// MARK: - History sheet: parked under the screen edge until called, then up to just under the header.
+/// It slides up behind Home's floating search row (which never moves) and scrolls its list. The
+/// handle drags it back down or, tapped, puts it away.
+struct BottomSheet<Content: View>: View {
     @Binding var expanded: Bool
-    var peek: CGFloat
-    /// Where the expanded sheet's top edge stops, below the top safe area: just under the header.
+    /// Where the open sheet's top edge stops, below the top safe area: just under the header.
     var top: CGFloat = 72
-    @ViewBuilder var pinned: Pinned
     @ViewBuilder var content: Content
     /// The handle was touched — dragged or tapped. Either way the user is done with the keyboard.
     var onGrab: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @GestureState private var drag: CGFloat = 0
-    @State private var dragging = false
-    @State private var pinnedHeight: CGFloat = 0
+    /// A drag that doesn't close springs back rather than snapping.
+    @GestureState(resetTransaction: Transaction(animation: Motion.sheet)) private var drag: CGFloat = 0
 
     var body: some View {
         GeometryReader { g in
             let h = g.size.height
-            let fullH = h - top
-            let rest = sheetGrabber + pinnedHeight + peek         // what shows at rest
-            let restY = expanded ? h - fullH : h - rest           // top edge of the sheet
-            let y = clamp(restY + drag, lower: h - fullH - 24, upper: max(h - 56, restY))
+            // Closed, it's parked past its own shadow below the bottom edge (or the keyboard's top).
+            let y = expanded ? top + max(-24, drag) : h + 40
 
             VStack(spacing: 0) {
                 Capsule().fill(Color.rule).frame(width: 40, height: 5)
-                    .frame(maxWidth: .infinity, minHeight: sheetGrabber)
+                    .frame(maxWidth: .infinity, minHeight: 27)
                     .contentShape(Rectangle())
-                    .gesture(dragGesture(h: h, fullH: fullH))
-                    .accessibilityLabel(expanded ? "Collapse" : "Expand")
+                    .gesture(dragGesture)
+                    .accessibilityLabel("Close history")
                     .accessibilityAddTraits(.isButton)
-                    .onTapGesture { onGrab(); withAnimation(anim) { expanded.toggle() } }
-                pinned
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pinnedHeight = $0 }
+                    .onTapGesture { onGrab(); withAnimation(anim) { expanded = false } }
                 ScrollView {
                     content
                 }
-                .scrollDisabled(!expanded)
                 .scrollDismissesKeyboard(.interactively)
             }
-            .frame(height: fullH + 24, alignment: .top)
+            .frame(height: h - top + 24, alignment: .top)
             .frame(maxWidth: .infinity)
             .sheetSurface(corners: [.topLeft, .topRight])
-            .overlay(alignment: .top) {
-                // Fade-out at the peek edge (Natural's "there's more below" cue). Gone once expanded.
-                LinearGradient(colors: [Color.sheet.opacity(0), Color.sheet], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 72)
-                    .offset(y: rest - 72)
-                    .opacity(expanded || dragging || peek < 72 ? 0 : 1)
-                    .allowsHitTesting(false)
-            }
             .offset(y: y)
-            .simultaneousGesture(dragGesture(h: h, fullH: fullH), including: expanded ? .subviews : .all)
-            .animation(dragging ? nil : anim, value: y)
-            .animation(anim, value: rest)
+            // Keyed to open/closed, not to `y`: the keyboard moves the parked sheet with its own
+            // curve, and a spring of ours there would lag it into view as the keyboard drops.
+            .animation(anim, value: expanded)
+            .allowsHitTesting(expanded)
+            .accessibilityHidden(!expanded)
         }
         .ignoresSafeArea(.container, edges: .bottom)   // sit on the screen edge, but still rise above the keyboard
     }
 
     private var anim: Animation? { reduceMotion ? .linear(duration: 0.12) : Motion.sheet }
 
-    private func dragGesture(h: CGFloat, fullH: CGFloat) -> some Gesture {
+    private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
-            .updating($drag) { v, s, _ in
-                s = v.translation.height
-            }
-            .onChanged { _ in
-                if !dragging { dragging = true; onGrab() }
-            }
+            .updating($drag) { v, s, _ in s = v.translation.height }
+            .onChanged { _ in onGrab() }
             .onEnded { v in
-                dragging = false
-                let projected = v.predictedEndTranslation.height
-                withAnimation(anim) {
-                    if projected < -60 { expanded = true } else if projected > 60 { expanded = false }
-                }
+                if v.predictedEndTranslation.height > 60 { withAnimation(anim) { expanded = false } }
             }
     }
+}
 
-    private func clamp(_ x: CGFloat, lower: CGFloat, upper: CGFloat) -> CGFloat { min(max(x, lower), upper) }
+private extension View {
+    /// The history clock winding back: its hands sweep a turn backwards (iOS 18), a bounce before that.
+    @ViewBuilder func windBack(_ trigger: Int, active: Bool) -> some View {
+        if !active { self }
+        else if #available(iOS 18, *) { symbolEffect(.rotate.counterClockwise.byLayer, value: trigger) }
+        else { symbolEffect(.bounce, value: trigger) }
+    }
 }
