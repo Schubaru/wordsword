@@ -12,7 +12,7 @@
 <meta property="og:description" content="A dictionary that keeps your words. For iPhone.">
 <meta property="og:image" content="https://schubaru.github.io/wordsword/icon.png">
 <meta property="og:url" content="https://schubaru.github.io/wordsword/">
-<!-- On App Store approval: <meta name="apple-itunes-app" content="app-id=XXXXXXXXXX"> -->
+<meta name="apple-itunes-app" content="app-id=6833128996">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
@@ -89,10 +89,6 @@ a:hover{text-decoration-thickness:2px}
   display:inline-flex; align-items:center; gap:10px; height:calc(var(--r) * 2); padding:0 26px;
   border-radius:999px; font:600 17px/1 var(--rounded); white-space:nowrap;
 }
-/* Not live yet: a quiet chip, not a dead button. On approval, swap the <span> for
-   <a class="cta is-live" href="https://apps.apple.com/app/idXXXXXXXXXX"> with Apple's badge. */
-.cta.is-soon{background:var(--pen-wash); color:var(--ink); border:1px solid var(--edge)}
-.cta.is-soon .dot{width:8px; height:8px; border-radius:50%; background:var(--hl-green); box-shadow:0 0 0 1px var(--edge)}
 .cta.is-live{background:var(--pen); color:var(--on-pen); text-decoration:none}
 .for{font:400 15px/var(--r) var(--sans); color:var(--ink2); margin:0}
 
@@ -131,8 +127,6 @@ a:hover{text-decoration-thickness:2px}
 .play svg{width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; grid-row:auto; transition:transform .2s var(--ease-out)}
 a.play:hover{background:var(--pen); color:var(--on-pen)}
 a.play:hover svg{transform:translateX(2px)}
-/* Word Wheel stays in the app. On approval, make this an <a class="play" href="https://apps.apple.com/app/idXXXXXXXXXX">Download wordsword</a>. */
-.play.is-app{border-color:var(--edge); background:var(--pen-wash); color:var(--ink2)}
 .games h3{margin:0; font:700 18px/var(--r) var(--rounded)}
 .games p{margin:0; font:400 16px/var(--r) var(--sans); color:var(--ink2)}
 
@@ -234,7 +228,7 @@ footer{margin-top:calc(var(--r) * 3); padding-top:var(--r)}
       <p class="sense">A dictionary that <span class="hl">keeps your&nbsp;words.</span></p>
       <p class="blurb">Look up a word while you read and get it in plain English. Then it’s saved, so you can come back to it next week.</p>
       <div class="get">
-        <span class="cta is-soon"><span class="dot" aria-hidden="true"></span>Coming soon to the App Store</span>
+        <a class="cta is-live" href="https://apps.apple.com/us/app/wordsword-ai-dictionary/id6833128996">Download on the App Store</a>
         <p class="for">For iPhone · A N00B-Labs game</p>
       </div>
     </div>
@@ -278,7 +272,7 @@ footer{margin-top:calc(var(--r) * 3); padding-top:var(--r)}
         <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#wheel" class="ghost" transform="translate(1.6 -1.4)"/><use href="#wheel"/></svg>
         <h3>Word Wheel</h3>
         <p>Drag across a wheel of letters to spell words. The levels keep coming.</p>
-        <span class="play is-app">Only in the iPhone app</span>
+        <a class="play" href="https://apps.apple.com/us/app/wordsword-ai-dictionary/id6833128996">Download wordsword<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4"/></svg></a>
       </li>
     </ul>
   </section>
