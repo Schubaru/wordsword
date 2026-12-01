@@ -85,11 +85,9 @@ a:hover{text-decoration-thickness:2px}
 .blurb{margin:0 0 calc(var(--r) * 2); max-width:34ch; font:400 19px/var(--r) var(--serif); color:var(--ink2)}
 
 .get{display:flex; flex-wrap:wrap; align-items:center; gap:0 20px}
-.cta{
-  display:inline-flex; align-items:center; gap:10px; height:calc(var(--r) * 2); padding:0 26px;
-  border-radius:999px; font:600 17px/1 var(--rounded); white-space:nowrap;
-}
-.cta.is-live{background:var(--pen); color:var(--on-pen); text-decoration:none}
+/* Apple's official badge, served by Apple: never recolour or redraw it */
+.badge{display:inline-flex; height:calc(var(--r) * 2)}
+.badge img{height:100%; width:auto}
 .for{font:400 15px/var(--r) var(--sans); color:var(--ink2); margin:0}
 
 /* ---------- The real screen ---------- */
@@ -228,7 +226,7 @@ footer{margin-top:calc(var(--r) * 3); padding-top:var(--r)}
       <p class="sense">A dictionary that <span class="hl">keeps your&nbsp;words.</span></p>
       <p class="blurb">Look up a word while you read and get it in plain English. Then it’s saved, so you can come back to it next week.</p>
       <div class="get">
-        <a class="cta is-live" href="https://apps.apple.com/us/app/wordsword-ai-dictionary/id6833128996">Download on the App Store</a>
+        <a class="badge" href="https://apps.apple.com/us/app/wordsword-ai-dictionary/id6833128996"><img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" width="168" height="56" alt="Download on the App Store"></a>
         <p class="for">For iPhone · A N00B-Labs game</p>
       </div>
     </div>
