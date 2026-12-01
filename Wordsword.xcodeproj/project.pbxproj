@@ -29,6 +29,7 @@
 		52623B0A5E8D4BE17B37724F /* WordWheelSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C6222C5A69BEB0A78E0A019 /* WordWheelSave.swift */; };
 		55E72E7A10493DEBD2F98702 /* Simplifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28187C60638F1D6703C0A3C5 /* Simplifier.swift */; };
 		57F2574387EACDD5620C2F16 /* wheel-words.txt in Resources */ = {isa = PBXBuildFile; fileRef = 566973DA3AD398B1F541A616 /* wheel-words.txt */; };
+		5AC764A3269A4E2E8AFC6CAD /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 088D4751ADB0B7E979D43819 /* PrivacyInfo.xcprivacy */; };
 		5FA1E163B632759B766F0495 /* LastSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = E642F0E1C63E768473F1F0B4 /* LastSearch.swift */; };
 		61AFEC484A7DE4540A72E1AB /* Auth.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDA246B0A0258CE003755A7A /* Auth.swift */; };
 		648A969F57254597C897E424 /* haikuzy-near.txt in Resources */ = {isa = PBXBuildFile; fileRef = AA8A8413AE8E51AB4B94FF47 /* haikuzy-near.txt */; };
@@ -98,6 +99,7 @@
 /* Begin PBXFileReference section */
 		021530C362EEC05D054CB050 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		03CEB5A44F110EC5C62B9D82 /* haiku-common.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "haiku-common.txt"; sourceTree = "<group>"; };
+		088D4751ADB0B7E979D43819 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		0C6222C5A69BEB0A78E0A019 /* WordWheelSave.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordWheelSave.swift; sourceTree = "<group>"; };
 		15B119C064CE24472EB62EA2 /* LinkingWordsPuzzles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkingWordsPuzzles.swift; sourceTree = "<group>"; };
 		17DB423FD4F4E627BD83A54F /* LinkingWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkingWords.swift; sourceTree = "<group>"; };
@@ -255,6 +257,7 @@
 			isa = PBXGroup;
 			children = (
 				5FF4B1AED822F6D0882331DE /* Info.plist */,
+				088D4751ADB0B7E979D43819 /* PrivacyInfo.xcprivacy */,
 				6501D0EDEE1D9E9E660279E7 /* WordswordWidgets.entitlements */,
 				4EDD6838097F1A5ED53D312F /* WordswordWidgets.swift */,
 			);
@@ -269,6 +272,7 @@
 			buildConfigurationList = 551E5316B1E22C4B956C3BA7 /* Build configuration list for PBXNativeTarget "WordswordWidgets" */;
 			buildPhases = (
 				752BFD412EC7836F5BE61A6C /* Sources */,
+				1DD1461B5E08CC17958D1163 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -378,6 +382,14 @@
 				32ACD1782D0D2480AE3046C5 /* wheel-common.txt in Resources */,
 				1907EFC9F065AFEE7A69B415 /* wheel-seeds.txt in Resources */,
 				57F2574387EACDD5620C2F16 /* wheel-words.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1DD1461B5E08CC17958D1163 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5AC764A3269A4E2E8AFC6CAD /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
