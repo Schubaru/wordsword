@@ -24,7 +24,7 @@ targets:
         CFBundleDisplayName: wordsword
         # Written here so `xcodegen generate` can't reset them; the widgets' Info.plist matches.
         CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "8"
+        CFBundleVersion: "9"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CFBundleURLTypes:
@@ -66,7 +66,7 @@ targets:
         CFBundleDisplayName: wordsword
         # Keep both in step with the app's Info.plist on every upload.
         CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "8"
+        CFBundleVersion: "9"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
