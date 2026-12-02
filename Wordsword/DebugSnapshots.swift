@@ -16,6 +16,12 @@ enum DebugSnapshots {
             let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
             try? img.pngData()?.write(to: out.appendingPathComponent(name + ".png"))
         }
+        // One frame of whatever OPEN_ROUTE opened, for re-shooting a single store panel:
+        // `SIMCTL_CHILD_ONE_SHOT=s-haikuzy SIMCTL_CHILD_OPEN_ROUTE=haikuzy …`
+        if let name = ProcessInfo.processInfo.environment["ONE_SHOT"] {
+            Task { @MainActor in await snap(name, after: 5); print("SHOTS DONE") }
+            return
+        }
         // Voice-only run: pose each hold-to-speak state and get out. Keeps the full tour untouched.
         if ProcessInfo.processInfo.environment["VOICE_SHOTS"] != nil {
             Task { @MainActor in
