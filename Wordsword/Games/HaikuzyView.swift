@@ -47,6 +47,7 @@ struct HaikuzyView: View {
                         ForEach(0..<HaikuzyRules.maxGuesses, id: \.self) { i in
                             GuessLine(index: i,
                                       guess: i < game.guesses.count ? game.guesses[i] : nil,
+                                      mark: i < game.guesses.count ? HaikuzyRules.mark(game.guesses[i].score, after: i > 0 ? game.guesses[i - 1].score : nil) : nil,
                                       best: game.bestIndex == i,
                                       fresh: fresh == i,
                                       rule: rule)
@@ -697,6 +698,8 @@ private struct Hairlines: View {
 private struct GuessLine: View {
     let index: Int
     let guess: HaikuzySave.Guess?
+    /// 🔥 warmer than the guess before, 🧊 colder, 🎉 the word.
+    var mark: String?
     let best: Bool
     let fresh: Bool
     let rule: CGFloat
@@ -715,6 +718,7 @@ private struct GuessLine: View {
                         Text(typo).font(.pron).strikethrough(color: .ink2).foregroundStyle(Color.ink2)
                     }
                     Spacer(minLength: 8)
+                    if let mark { Text(mark).font(.body).accessibilityHidden(true) }
                     Text("\(g.score)")
                         .font(.system(.title3, design: .rounded).weight(best ? .bold : .medium))
                         .monospacedDigit()
@@ -751,6 +755,7 @@ private struct GuessLine: View {
         var s = "Guess \(index + 1), \(g.word)"
         if let t = g.typed { s += ", fixed from \(t)" }
         s += ", \(g.score) of 100"
+        if mark == "🔥" { s += ", warmer" } else if mark == "🧊" { s += ", colder" }
         if best && g.score < 100 { s += ", best so far" }
         return s
     }

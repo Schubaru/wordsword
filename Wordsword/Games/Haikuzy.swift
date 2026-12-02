@@ -361,6 +361,8 @@ enum HaikuzyScore {
         assert(HaikuzyRules.clue(misses: 3, answer: "hush") == .letter("h", 4))
         assert(HaikuzyRules.said(88, after: 61) == "Warmer" && HaikuzyRules.said(40, after: 61) == "Colder" && HaikuzyRules.said(93, after: 95) == "So close")
         assert(HaikuzyRules.bars([1, 50, 100]) == "▁▅█")
+        assert(HaikuzyRules.mark(100, after: 99) == "🎉" && HaikuzyRules.mark(62, after: 61) == "🔥" && HaikuzyRules.mark(60, after: 61) == "🧊")
+        assert(HaikuzyRules.mark(61, after: 61) == nil && HaikuzyRules.mark(75, after: nil) == "🔥" && HaikuzyRules.mark(50, after: nil) == nil)
         assert(g([99, 100]) > g([99, 99, 100]))
         var played = HaikuzySave()
         played.totals = [3: 300, 5: 400, 6: 500]; played.solvedIn = [5: 2, 6: 1]
@@ -442,6 +444,15 @@ enum HaikuzyRules {
         if opposite { return "That's the opposite" }
         guard let last, score < 90 else { return warmth(score) }
         return score > last ? "Warmer" : score < last ? "Colder" : "No warmer"
+    }
+
+    /// The mark beside a guess: 🎉 for the word, 🔥 for warmer than the guess before, 🧊 for
+    /// colder, nothing for the same. The first guess has nothing to compare with, so it goes by
+    /// its own warmth: 🔥 from 70 up, 🧊 under 40.
+    nonisolated static func mark(_ score: Int, after last: Int?) -> String? {
+        if score == 100 { return "🎉" }
+        guard let last else { return score >= 70 ? "🔥" : score < 40 ? "🧊" : nil }
+        return score > last ? "🔥" : score < last ? "🧊" : nil
     }
 
     /// The scores as a row of bars, for sharing: ▂▅▇█.

@@ -1,5 +1,5 @@
 // Haiklu on the web: Haikuzy.swift's game, today's haiku and the app's own scores for it.
-import { haikuIndex, haikuClue, clean, resolve, sameWord, parseScores, haikuScore, said, bars } from './logic.js';
+import { haikuIndex, haikuClue, clean, resolve, sameWord, parseScores, haikuScore, said, bars, mark } from './logic.js';
 import { $, wait, reduced, text, data, today, store, caption, sheet, rules, shareButton, countdown, onNewDay, shake, esc } from './play.js';
 
 const MAX = 5;
@@ -65,10 +65,11 @@ function render(animatePoem = false) {
     const g = save.guesses[i];
     if (!g) return `<li class="guess" aria-label="Guess ${i + 1}, not yet"></li>`;
     const isBest = top && g === top;
-    let label = `Guess ${i + 1}, ${g.word}${g.typed ? `, fixed from ${g.typed}` : ''}, ${g.score} of 100${isBest && g.score < 100 ? ', best so far' : ''}`;
+    const m = mark(g.score, save.guesses[i - 1]?.score);
+    let label = `Guess ${i + 1}, ${g.word}${g.typed ? `, fixed from ${g.typed}` : ''}, ${g.score} of 100${m === '🔥' ? ', warmer' : m === '🧊' ? ', colder' : ''}${isBest && g.score < 100 ? ', best so far' : ''}`;
     const hl = g.score === 100 ? `hl-swipe ${i === fresh ? 'draw' : ''}` : '';
     return `<li class="guess ${isBest ? 'best' : ''} ${i === fresh ? 'fresh' : ''}" aria-label="${esc(label)}"><div class="line" aria-hidden="true">` +
-      `<span class="w ${hl}">${esc(g.word)}</span>${g.typed ? `<s>${esc(g.typed)}</s>` : ''}<span class="score">${g.score}</span></div>` +
+      `<span class="w ${hl}">${esc(g.word)}</span>${g.typed ? `<s>${esc(g.typed)}</s>` : ''}<span class="score">${m ? m + ' ' : ''}${g.score}</span></div>` +
       `<div class="track" aria-hidden="true"><div class="fill" style="--s:${g.score}"></div></div></li>`;
   }).join('');
   $('#field').hidden = finished();

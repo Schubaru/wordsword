@@ -144,5 +144,7 @@ export const haikuScore = (guess, answer, scores) => isAnswer(guess, answer) ? 1
 export const warmth = s => s === 100 ? "That's the word" : s >= 90 ? 'So close' : s >= 70 ? 'Warm' : s >= 40 ? 'Lukewarm' : 'Cold';
 /// What's said as a guess lands (HaikuzyRules.said): the direction from the last guess, once there is one.
 export const said = (s, last) => last == null || s >= 90 ? warmth(s) : s > last ? 'Warmer' : s < last ? 'Colder' : 'No warmer';
+/// The mark beside a guess (HaikuzyRules.mark): 🎉 the word, 🔥 warmer than the guess before, 🧊 colder.
+export const mark = (s, last) => s === 100 ? '🎉' : last == null ? (s >= 70 ? '🔥' : s < 40 ? '🧊' : '') : s > last ? '🔥' : s < last ? '🧊' : '';
 /// The scores as a row of bars, for sharing (HaikuzyRules.bars).
 export const bars = scores => scores.map(s => '▁▂▃▄▅▆▇█'[Math.min(7, Math.max(0, Math.floor(s * 8 / 100)))]).join('');
