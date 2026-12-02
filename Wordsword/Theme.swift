@@ -75,6 +75,17 @@ extension View {
         #endif
     }
 
+    /// Chrome pinned under a scrolling page: the system's bar on iOS 26, which softens what scrolls
+    /// beneath glass controls; a plain inset before that.
+    @ViewBuilder func bottomBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { safeAreaBar(edge: .bottom, spacing: 0) { bar() } }
+        else { safeAreaInset(edge: .bottom, spacing: 0) { bar() } }
+        #else
+        safeAreaInset(edge: .bottom, spacing: 0) { bar() }
+        #endif
+    }
+
     /// Clear glass on white paper has no edge, so glass controls carry the same 1pt `rule` hairline as
     /// every other container on the page. It's drawn as the glass's content, so it flexes with it.
     func glassRim(_ shape: some InsettableShape, visible: Bool = true) -> some View {
@@ -189,10 +200,6 @@ struct Wordmark: View {
     var body: some View {
         Text("wordsword")
             .font(font).foregroundStyle(Color.ink)
-            .overlay(alignment: .bottom) {
-                DoodleStroke(progress: 1).stroke(Color.pen, style: .init(lineWidth: 2, lineCap: .round))
-                    .frame(height: 6).offset(y: 5)
-            }
     }
 }
 
@@ -429,6 +436,51 @@ struct SearchFieldShell<Field: View>: View {
             .font(.body.weight(.medium))
             .foregroundStyle(listening ? Color.pen : merged ? Color.ink2 : Color.ink)
             .contentTransition(.symbolEffect(.replace))
+    }
+}
+
+/// The website's "New" tag rim, for the app: a pink → purple → blue → cyan ring going round a
+/// shape, with a blurred copy behind it as the glow. Same build as the CSS — one conic gradient
+/// turned by a transform, masked to the edge — so the turning is the compositor's work. It marks
+/// the one thing on a screen that's waiting for a tap, so it runs slower and fainter than the tag
+/// (6s a turn against 3s), and Reduce Motion leaves it lit but still.
+struct NeonRim<S: InsettableShape>: View {
+    let shape: S
+    var lit = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var turned = false
+
+    /// The tag's four colours, out and back again. The tag closes its wheel cyan → pink, but on a
+    /// long bar a quarter turn is squeezed into the 44pt under the centre and those two mix to
+    /// grey there; going back through blue and purple keeps every join a clean one.
+    private static var wheel: Gradient {
+        let pink = Color(red: 1, green: 0.176, blue: 0.584), purple = Color(red: 0.722, green: 0.302, blue: 1)
+        let blue = Color(red: 0.184, green: 0.482, blue: 1), cyan = Color(red: 0.094, green: 0.878, blue: 1)
+        return Gradient(colors: [pink, purple, blue, cyan, blue, purple, pink])
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            // A square wide enough that its turning never uncovers a corner of the shape.
+            let side = hypot(geo.size.width, geo.size.height)
+            let wheel = Rectangle()
+                .fill(AngularGradient(gradient: Self.wheel, center: .center))
+                .frame(width: side, height: side)
+                .rotationEffect(.degrees(turned ? 360 : 0))
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            ZStack {
+                wheel.mask { shape.strokeBorder(lineWidth: 4) }.blur(radius: 6).opacity(0.3)
+                wheel.mask { shape.strokeBorder(lineWidth: 1.25) }.opacity(0.65)
+            }
+        }
+        .opacity(lit ? 1 : 0)
+        .animation(reduceMotion ? nil : Motion.reveal, value: lit)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 6).repeatForever(autoreverses: false)) { turned = true }
+        }
     }
 }
 

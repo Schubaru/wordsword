@@ -25,6 +25,8 @@ struct HaikuzyView: View {
     @State private var showResults = false
     @State private var showRules = false
     @State private var showRecord = false
+    /// Which bought hint the hint row is showing; a new hint jumps it to the newest.
+    @State private var hintAt: Int?
     /// The miss that was just scored, struck out in the blank for a beat before it clears.
     @State private var struck: String?
     /// The found word's meaning, for the results. Nil until it's fetched, and when offline.
@@ -42,7 +44,6 @@ struct HaikuzyView: View {
                         }
                         .padding(.top, rule)
                         HaikuCredit(haiku: h).onRule(spacing: rule)
-                        if !game.hintLines.isEmpty { hints.padding(.top, rule) }
                         Color.clear.frame(height: rule)
                         ForEach(0..<HaikuzyRules.maxGuesses, id: \.self) { i in
                             GuessLine(index: i,
@@ -65,12 +66,13 @@ struct HaikuzyView: View {
                 withAnimation(reduceMotion ? nil : Motion.state) { proxy.scrollTo(n - 1, anchor: .bottom) }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if game.haiku != nil { bottomBar } }
+        .bottomBar { if game.haiku != nil { bottomBar } }
         .allowsHitTesting(!showResults)
         .paperScreen("Haiklu") { trailing }
         .overlay(alignment: .bottom) { if showResults { results } }
         .animation(reduceMotion ? nil : Motion.reveal, value: showResults)
         .animation(reduceMotion ? nil : Motion.state, value: game.choices)
+        .animation(reduceMotion ? nil : Motion.state, value: game.hintsUsed)
         .sheet(isPresented: $showRules, onDismiss: focusField) { HaikuzyRulesSheet() }
         .sheet(isPresented: $showRecord) { HaikuzyRecordSheet(record: game.save.record()) }
         .task(id: game.finished) {
@@ -96,50 +98,78 @@ struct HaikuzyView: View {
         }
         .onChange(of: game.hintsUsed) { old, n in
             guard n > old, let l = game.hintLines.last else { return }
+            hintAt = nil
             pulse(.impact(flexibility: .soft))
             UIAccessibility.post(notification: .announcement, argument: "\(l.label): \(l.text)")
         }
     }
 
     // MARK: Hints
-    /// The bought hints, one rule each under the poem: what kind of hint in `ink-2`, then the hint
-    /// in the guess words' type. Written on the paper like everything else, not boxed.
-    private var hints: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(game.hintLines.enumerated()), id: \.offset) { _, l in
-                HStack(alignment: .lastTextBaseline, spacing: 10) {
-                    Text(l.label).font(.pron).foregroundStyle(Color.ink2)
-                    Text(l.text).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Color.ink)
-                }
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .onRule(spacing: rule)
-                .transition(.opacity.combined(with: .move(edge: .leading)))
-                .accessibilityElement(children: .combine)
+    /// The bought hints, one at a time on a paper slip above the lightbulb that bought them. It
+    /// opens on the newest; with more than one, up steps back to older hints and down forward.
+    private var hintRow: some View {
+        let lines = game.hintLines
+        let i = hintAt.map { min(max($0, 0), lines.count - 1) } ?? lines.count - 1
+        let l = lines[i]
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(l.label).font(.pron).foregroundStyle(Color.ink2)
+                Text(l.text).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Color.ink)
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .id(i).transition(.opacity)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background { shape.fill(Color.sheet).shadow(color: .shadow, radius: 8, y: 3) }
+            .overlay { shape.stroke(Color.rule, lineWidth: 1) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(lines.count > 1 ? "Hint \(i + 1) of \(lines.count): \(l.label), \(l.text)" : "Hint: \(l.label), \(l.text)")
+            if lines.count > 1 {
+                Spacer(minLength: 0)
+                hintStep("chevron.up", "Earlier hint", enabled: i > 0) { hintAt = i - 1 }
+                hintStep("chevron.down", "Later hint", enabled: i < lines.count - 1) { hintAt = i + 1 }
             }
         }
-        .animation(reduceMotion ? nil : Motion.state, value: game.hintsUsed)
+        .animation(reduceMotion ? nil : Motion.state, value: hintAt)
+    }
+
+    private func hintStep(_ icon: String, _ label: String, enabled: Bool, _ step: @escaping () -> Void) -> some View {
+        Button(action: step) {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(enabled ? Color.ink : Color.ink2.opacity(0.5))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .glassy(Circle())
+        }
+        .buttonStyle(PressStyle())
+        .disabled(!enabled)
+        .accessibilityLabel(label)
     }
 
     /// The lightbulb and what the next hint costs, beside the field: being stuck happens down
     /// here, with the thumb. Short of coins, it dims and a tap says how many more; nothing is spent.
+    /// Once every hint is bought it stays put, lit and spent, so the field never shifts.
     private var hintButton: some View {
-        let price = game.nextHintPrice ?? 0
+        let price = game.nextHintPrice
         let short = game.coinsShort
         return Button { game.buyHint() } label: {
             HStack(spacing: 6) {
-                Image(systemName: "lightbulb")
-                Text("\(price)").monospacedDigit()
+                Image(systemName: price == nil ? "lightbulb.fill" : "lightbulb")
+                if let price { Text("\(price)").monospacedDigit() }
             }
             .font(.pos)
-            .foregroundStyle(short > 0 ? Color.ink2 : Color.ink)
+            .foregroundStyle(price == nil || short > 0 ? Color.ink2 : Color.ink)
             .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(Capsule().fill(Color.penWash))
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(Capsule())
+            .glassy(Capsule())
         }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(short > 0 ? "Hint, \(price) coins, \(short) more needed" : "Hint, \(price) coins")
+        // Interactive glass does its own press.
+        .buttonStyle(.plain)
+        .disabled(price == nil)
+        .accessibilityLabel(price.map { short > 0 ? "Hint, \($0) coins, \(short) more needed" : "Hint, \($0) coins" } ?? "All hints used")
     }
 
     private var reveal: HaikuPoem.Reveal { game.finished ? .written(found: game.phase == .won) : .hidden }
@@ -152,7 +182,9 @@ struct HaikuzyView: View {
         case .lost: return "It was \u{201C}\(game.answer ?? "")\u{201D}"
         case .playing:
             let left = HaikuzyRules.maxGuesses - game.guesses.count
-            return game.guesses.isEmpty ? Haikuzy.hint : left == 1 ? "Last guess" : "\(left) guesses left"
+            // No running count here: the field's placeholder already says "Guess 3 of 5". The row
+            // stays, empty, so what a guess earns ("Warmer") has somewhere to land without a jump.
+            return game.guesses.isEmpty ? Haikuzy.hint : left == 1 ? "Last guess" : ""
         }
     }
 
@@ -172,9 +204,12 @@ struct HaikuzyView: View {
                 Button("Results") { showResults = true }
                     .buttonStyle(CTAStyle(weight: .outlined))
             } else {
+                if !game.hintLines.isEmpty { hintRow.transition(.opacity.combined(with: .move(edge: .bottom))) }
                 if !game.choices.isEmpty { choicesRow.transition(.opacity.combined(with: .move(edge: .bottom))) }
+                // Not in a glass group: grouped glass is drawn over anything laid on it, and the
+                // field's neon rim has to sit on top. The two never meet, so there's nothing to melt.
                 HStack(spacing: 8) {
-                    if game.canBuyHint { hintButton.transition(.opacity) }
+                    if game.canBuyHint || !game.hintLines.isEmpty { hintButton.transition(.opacity) }
                     field.offset(x: shake)
                 }
                 .animation(reduceMotion ? nil : Motion.state, value: game.canBuyHint)
@@ -185,8 +220,8 @@ struct HaikuzyView: View {
         .padding(.bottom, 10)
     }
 
-    /// Home's search field, for a guess: system body type, `sheet` fill, the 1pt `rule` edge that
-    /// turns `pen` while it has focus. Autocorrect is off — the game fixes typos itself and shows
+    /// Home's search field, for a guess: system body type on the same Liquid Glass capsule with
+    /// its `rule` hairline (material before iOS 26). Autocorrect is off — the game fixes typos itself and shows
     /// the fix, so iOS swapping the word first would hide it. Once there's a word, the trailing
     /// button is the pen: the move to make (the keyboard's Go does the same).
     private var field: some View {
@@ -220,11 +255,9 @@ struct HaikuzyView: View {
         .padding(.leading, 16)
         .padding(.trailing, 4)
         .frame(minHeight: 44)
-        .background {
-            Capsule().fill(Color.sheet)
-                .overlay { Capsule().strokeBorder(focused ? Color.pen : Color.rule, lineWidth: 1) }
-        }
-        .animation(reduceMotion ? nil : Motion.state, value: focused)
+        .glassy(Capsule())
+        // Waiting for a tap: the neon goes round the rim until the field has focus or a word in it.
+        .overlay { NeonRim(shape: Capsule(), lit: !focused && input.isEmpty) }
         .animation(reduceMotion ? nil : Motion.state, value: input.isEmpty)
     }
 
@@ -266,6 +299,10 @@ struct HaikuzyView: View {
 
     private func focusField() {
         guard !game.finished else { return }
+        #if DEBUG
+        // `SIMCTL_CHILD_HAIKUZY_NOFOCUS=1` leaves the field idle, to see it waiting.
+        if ProcessInfo.processInfo.environment["HAIKUZY_NOFOCUS"] != nil { return }
+        #endif
         // Focus can't be taken on the tick the view appears; wait out the push.
         Task { try? await Task.sleep(for: .milliseconds(450)); focused = true }
     }
