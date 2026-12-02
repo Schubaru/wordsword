@@ -567,7 +567,6 @@ struct HaikuzySave: Codable {
         let kind: Kind
     }
 
-    static let hint = "Guess the missing word"
 
     private(set) var save = HaikuzySave.load()
     private(set) var haiku: Haiku?

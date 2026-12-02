@@ -4,7 +4,7 @@ import SwiftUI
 /// it, and the field at the bottom. The game lives in `Haikuzy`; this draws it and reacts. What
 /// you type is pencilled into the blank as you type it; a miss is struck out there and lands on
 /// its line with its score and a bar as long as the score, the best one so far in the pen. The
-/// only colour is the pink highlighter, and it only ever means "found".
+/// only colour is the highlighter: green when you found the word, purple when it was given.
 struct HaikuzyView: View {
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,36 +37,43 @@ struct HaikuzyView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let h = game.haiku {
-                        captionRow
                         HaikuPoem(haiku: h, font: .poem, rule: rule, reveal: reveal, animate: writing,
                                   clue: game.clue, draft: game.finished ? "" : HaikuzyWords.clean(input), struck: struck) {
                             focused = true
                         }
-                        .padding(.top, rule)
+                        .padding(.top, compact ? 0 : rule)
                         HaikuCredit(haiku: h).onRule(spacing: rule)
-                        Color.clear.frame(height: rule)
-                        ForEach(0..<HaikuzyRules.maxGuesses, id: \.self) { i in
+                        if !compact { Color.clear.frame(height: rule) }
+                        // Keyboard up, the empty slots aren't drawn: the fifth guess ends the game and
+                        // drops the keyboard, so there's never a guess to show past the fourth here.
+                        ForEach(0..<(compact ? game.guesses.count : HaikuzyRules.maxGuesses), id: \.self) { i in
                             GuessLine(index: i,
                                       guess: i < game.guesses.count ? game.guesses[i] : nil,
                                       mark: i < game.guesses.count ? HaikuzyRules.mark(game.guesses[i].score, after: i > 0 ? game.guesses[i - 1].score : nil) : nil,
                                       best: game.bestIndex == i,
                                       fresh: fresh == i,
-                                      rule: rule)
+                                      rule: rule,
+                                      compact: compact)
                                 .id(i)
                         }
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, rule)
+                .padding(.bottom, compact ? 0 : rule)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .animation(reduceMotion ? nil : Motion.state, value: compact)
             }
-            .scrollDismissesKeyboard(.interactively)
+            // Everything fits at standard text sizes, so nothing moves. Only at the largest
+            // Dynamic Type sizes, where it can't fit, does the page scroll.
+            .scrollBounceBehavior(.basedOnSize)
             .onChange(of: game.guesses.count) { _, n in
                 guard n > 0 else { return }
                 withAnimation(reduceMotion ? nil : Motion.state) { proxy.scrollTo(n - 1, anchor: .bottom) }
             }
         }
-        .bottomBar { if game.haiku != nil { bottomBar } }
+        // A plain inset, not the system bar: the bar's scroll-edge wash painted a band behind the
+        // hint and the field. Nothing scrolls under them now, so there's nothing to soften.
+        .safeAreaInset(edge: .bottom, spacing: 0) { if game.haiku != nil { bottomBar } }
         .allowsHitTesting(!showResults)
         .paperScreen("Haiklu") { trailing }
         .overlay(alignment: .bottom) { if showResults { results } }
@@ -174,27 +181,23 @@ struct HaikuzyView: View {
 
     private var reveal: HaikuPoem.Reveal { game.finished ? .written(found: game.phase == .won) : .hidden }
 
-    // MARK: Caption
-    private var captionText: String {
-        if let c = game.caption { return c }
-        switch game.phase {
-        case .won:  return "Next haiku at midnight"
-        case .lost: return "It was \u{201C}\(game.answer ?? "")\u{201D}"
-        case .playing:
-            let left = HaikuzyRules.maxGuesses - game.guesses.count
-            // No running count here: the field's placeholder already says "Guess 3 of 5". The row
-            // stays, empty, so what a guess earns ("Warmer") has somewhere to land without a jump.
-            return game.guesses.isEmpty ? Haikuzy.hint : left == 1 ? "Last guess" : ""
-        }
-    }
+    /// Keyboard up: the guess lines close to one rule each so the poem and all five fit without scrolling.
+    private var compact: Bool { focused && !game.finished }
 
-    private var captionRow: some View {
-        Text(captionText)
-            .font(.pron).foregroundStyle(Color.ink2)
-            .lineLimit(2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onRule(spacing: rule)
-            .animation(reduceMotion ? nil : Motion.state, value: captionText)
+    // MARK: Caption
+    /// What a guess just earned ("Warmer", "Not a word I know", "Already guessed"), floated over the
+    /// page just above the bar for a beat. It takes no room, so nothing on the page moves.
+    private var caption: some View {
+        Text(game.caption ?? "")
+            .font(.pron).foregroundStyle(Color.ink)
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 14).frame(minHeight: 32)
+            .background { Capsule().fill(Color.sheet).shadow(color: .shadow, radius: 8, y: 3) }
+            .overlay { Capsule().stroke(Color.rule, lineWidth: 1) }
+            .opacity(game.caption == nil ? 0 : 1)
+            .animation(reduceMotion ? nil : Motion.state, value: game.caption)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)   // already announced as it lands
     }
 
     // MARK: The field
@@ -218,6 +221,9 @@ struct HaikuzyView: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 10)
+        .overlay(alignment: .topLeading) {
+            caption.padding(.leading, 20).alignmentGuide(.top) { $0[.bottom] + 4 }
+        }
     }
 
     /// Home's search field, for a guess: system body type on the same Liquid Glass capsule with
@@ -499,7 +505,7 @@ extension Font {
 /// way handwriting would. The hidden word is a pen line — the same length whatever the word,
 /// until two misses turn it into a dash per letter and a third writes the first letter. What's
 /// being typed is pencilled over it. When the day is done the word is written in, cut in by the
-/// slash and swept with the pink highlighter when it was found, the grey pen wash when it wasn't.
+/// slash and swept with the green highlighter when it was found, purple when it was given.
 struct HaikuPoem: View {
     enum Reveal: Equatable { case hidden, written(found: Bool) }
 
@@ -560,8 +566,8 @@ struct HaikuPoem: View {
 /// The gap in the poem. Hidden: a hand-drawn pen line on the baseline, the same length whatever
 /// the word — then a dash per letter, then the first letter, as the misses add up. Over it, in
 /// pencil, whatever is being typed; a miss is struck out there for a beat. Written: the word, cut
-/// in by the slash when `animate`, then swept with the pink highlighter if it was found, the grey
-/// pen wash if not.
+/// in by the slash when `animate`, then swept with the green highlighter if it was found, purple
+/// if it was given.
 private struct HiddenWord: View {
     let word: String
     let reveal: HaikuPoem.Reveal
@@ -592,8 +598,8 @@ private struct HiddenWord: View {
                 }
             case .written(let found):
                 Text(word)
-                    // Pink only ever means found; a missed word gets the quiet pen wash.
-                    .background { HighlighterSwipe(color: found ? .highlighterPink : .penWash, progress: sweep) }
+                    // Green: you found it. Purple: you ran out and it was given.
+                    .background { HighlighterSwipe(color: found ? .highlighterGreen : .highlighterPurple, progress: sweep) }
                     .slashReveal(cut, edge: .pen)
                     .onAppear { write() }
             }
@@ -731,7 +737,7 @@ private struct Hairlines: View {
 // MARK: - A guess, on its line
 /// Two rules: the word (and the typo it was fixed from, struck through) with its score, then a bar
 /// as long as the score. The best so far is in the pen; the rest in `ink-2`. The word itself gets
-/// the pink highlighter. An empty slot is just paper.
+/// the green highlighter. An empty slot is just paper.
 private struct GuessLine: View {
     let index: Int
     let guess: HaikuzySave.Guess?
@@ -740,40 +746,23 @@ private struct GuessLine: View {
     let best: Bool
     let fresh: Bool
     let rule: CGFloat
+    /// One rule, not two: the bar runs just under the word's baseline instead of on a line of its own.
+    var compact = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var fill: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let g = guess {
-                HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Text(g.word)
-                        .font(.system(.body, design: .rounded).weight(.semibold))
-                        .foregroundStyle(Color.ink)
-                        .background { if g.score == 100 { HighlighterSwipe(color: .highlighterPink, progress: fill) } }
-                    if let typo = g.typed {
-                        Text(typo).font(.pron).strikethrough(color: .ink2).foregroundStyle(Color.ink2)
-                    }
-                    Spacer(minLength: 8)
-                    if let mark { Text(mark).font(.body).accessibilityHidden(true) }
-                    Text("\(g.score)")
-                        .font(.system(.title3, design: .rounded).weight(best ? .bold : .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(best ? Color.ink : Color.ink2)
-                }
-                .onRule(spacing: rule)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.rule)
-                        Capsule().fill(best ? Color.pen : Color.ink2)
-                            .frame(width: max(5, geo.size.width * CGFloat(g.score) / 100 * fill))
-                    }
-                }
-                .frame(height: 5)
-                .padding(.top, 7)
-                .frame(height: rule, alignment: .top)
+            if let g = guess, compact {
+                row(g).onRule(spacing: rule)
+                    .overlay(alignment: .bottom) { bar(g, height: 3).offset(y: 7) }
+            } else if let g = guess {
+                row(g).onRule(spacing: rule)
+                bar(g, height: 5)
+                    .padding(.top, 7)
+                    .frame(height: rule, alignment: .top)
             } else {
-                Color.clear.frame(height: 2 * rule)
+                Color.clear.frame(height: (compact ? 1 : 2) * rule)
             }
         }
         .animation(Motion.state, value: best)
@@ -785,6 +774,35 @@ private struct GuessLine: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+    }
+
+    private func row(_ g: HaikuzySave.Guess) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 8) {
+            Text(g.word)
+                .font(.system(.body, design: .rounded).weight(.semibold))
+                .foregroundStyle(Color.ink)
+                .background { if g.score == 100 { HighlighterSwipe(color: .highlighterGreen, progress: fill) } }
+            if let typo = g.typed {
+                Text(typo).font(.pron).strikethrough(color: .ink2).foregroundStyle(Color.ink2)
+            }
+            Spacer(minLength: 8)
+            if let mark { Text(mark).font(.body).accessibilityHidden(true) }
+            Text("\(g.score)")
+                .font(.system(.title3, design: .rounded).weight(best ? .bold : .medium))
+                .monospacedDigit()
+                .foregroundStyle(best ? Color.ink : Color.ink2)
+        }
+    }
+
+    private func bar(_ g: HaikuzySave.Guess, height: CGFloat) -> some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.rule)
+                Capsule().fill(best ? Color.pen : Color.ink2)
+                    .frame(width: max(height, geo.size.width * CGFloat(g.score) / 100 * fill))
+            }
+        }
+        .frame(height: height)
     }
 
     private var label: String {
@@ -895,7 +913,7 @@ struct HaikuzyRecordSheet: View {
 /// Haikuzy on Home, above the other games and bigger than them: the card *is* today's haiku. Its
 /// header is the one every game card has — doodle, name, where you are, chevron — and under it
 /// the poem in Define's serif, written on ruled hairlines with the blank in it. Once the day is
-/// done the word is written in (swept pink if you found it). The whole card is one tap. It's a
+/// done the word is written in (swept green if you found it, purple if not). The whole card is one tap. It's a
 /// sheet lying on the paper like the others, and a whole number of rules tall with its bottom
 /// edge resting on a rule.
 struct HaikuzyCard: View {
