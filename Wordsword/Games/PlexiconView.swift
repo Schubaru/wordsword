@@ -563,7 +563,7 @@ struct PlexiconRulesSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(letter): \(text)")
+        .accessibilityLabel("\(String(letter)): \(text)")
     }
 
     private func line(_ text: String) -> some View {
