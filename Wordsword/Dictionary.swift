@@ -185,7 +185,11 @@ enum Dictionary {
         // Wiktionary has entries FOR misspellings ("ubiquitious → Misspelling of ubiquitous").
         // Those aren't words; bail out so the did-you-mean flow handles them.
         if parsed.allSatisfy({ $0.text.localizedCaseInsensitiveContains("misspelling of") }) { return nil }
-        var senses = parsed.filter { $0.pos == pos && !$0.text.localizedCaseInsensitiveContains("misspelling of") }.map(\.text)
+        // "Alternative letter-case form of zeitgeist. [The spirit of the age…]" points at another spelling
+        // of the same word: not a meaning of its own, and it showed up half-bracketed as one.
+        let pointer = #/(?i)\b(misspelling|alternative (?:letter-case )?(?:form|spelling)|obsolete (?:form|spelling)) of\b/#
+        var senses = parsed.filter { $0.pos == pos && $0.text.firstMatch(of: pointer) == nil }.map(\.text)
+        if senses.isEmpty { senses = parsed.filter { $0.pos == pos }.map(\.text) }   // "colour": a pointer is all there is
         let fresh = senses.filter { s in !staleLabels.contains { s.hasPrefix($0) } }
         if !fresh.isEmpty { senses = fresh }
         senses = senses.map(stripLabel)

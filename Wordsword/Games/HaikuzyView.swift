@@ -64,8 +64,10 @@ struct HaikuzyView: View {
                 .animation(reduceMotion ? nil : Motion.state, value: compact)
             }
             // Everything fits at standard text sizes, so nothing moves. Only at the largest
-            // Dynamic Type sizes, where it can't fit, does the page scroll.
-            .scrollBounceBehavior(.basedOnSize)
+            // Dynamic Type sizes, where it can't fit, does the page scroll. Keyboard up, it gives
+            // under a downward drag so the keys follow the finger away (Messages-style).
+            .scrollBounceBehavior(focused ? .always : .basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
             .onChange(of: game.guesses.count) { _, n in
                 guard n > 0 else { return }
                 withAnimation(reduceMotion ? nil : Motion.state) { proxy.scrollTo(n - 1, anchor: .bottom) }
@@ -73,7 +75,10 @@ struct HaikuzyView: View {
         }
         // A plain inset, not the system bar: the bar's scroll-edge wash painted a band behind the
         // hint and the field. Nothing scrolls under them now, so there's nothing to soften.
-        .safeAreaInset(edge: .bottom, spacing: 0) { if game.haiku != nil { bottomBar } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // The page drags the keyboard down; a flick on the bar itself does too.
+            if game.haiku != nil { bottomBar.flickDownDismissesKeyboard(focused) { focused = false } }
+        }
         .allowsHitTesting(!showResults)
         .paperScreen("Haiklu") { trailing }
         .overlay(alignment: .bottom) { if showResults { results } }

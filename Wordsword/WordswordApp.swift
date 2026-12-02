@@ -36,6 +36,17 @@ struct WordswordApp: App {
             #if DEBUG
             .task { Auth.selfCheck() }
             .task { Dictionary.selfCheck(); Simplifier.selfCheck() }
+            // `MODEL_PROBE=gossamer`: time the on-device model on one word, read it in the device console.
+            .task {
+                guard let w = ProcessInfo.processInfo.environment["MODEL_PROBE"],
+                      case .found(var d) = await Dictionary.lookup(w) else { return }
+                d.word = w
+                print("[probe] plain:", await Simplifier.plainRewrite(d) ?? "nil")
+                for i in 0..<3 { print("[probe] sentence \(i):", await Simplifier.modelSentence(d) ?? "nil") }
+                print("[probe] examples:", Simplifier.examples(d))
+                print("[probe] server:", await Simplifier.serverSentence(d) ?? "nil")
+                print("[probe] explain:", await Simplifier.explainDifferently(d, tried: 0))
+            }
             .task { await Task.detached { Level.selfCheck() }.value }
             .task { await Task.detached { LinkingPuzzle.selfCheck() }.value }
             // `SIMCTL_CHILD_OPEN_ROUTE=wordWheel simctl launch …` lands on a screen for screenshots.

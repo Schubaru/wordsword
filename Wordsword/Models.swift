@@ -46,12 +46,11 @@ import SwiftData
         addTag("synonyms", s.joined(separator: "|"), in: context)
     }
 
-    /// The headline went dictionary-first on 2026-11-10. A line saved under the old rule is put back
-    /// to the dictionary's wording unless it was a long sense's rewrite that still passes the check.
+    /// A saved headline that no longer passes the rewrite check goes back to the dictionary's wording.
     func repairHeadline() {
         guard !rawDefinition.isEmpty else { return }
         let plain = Simplifier.heuristic(rawDefinition)
-        if definition != plain, plain.count <= Simplifier.rewriteOver || !Simplifier.passes(definition, for: text) {
+        if definition != plain, !Simplifier.passes(definition, for: text) {
             definition = plain
         }
     }

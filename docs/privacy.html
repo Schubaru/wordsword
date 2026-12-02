@@ -10,7 +10,7 @@
 <main>
 <nav><a href="./">wordsword</a><a href="support.html">Support</a></nav>
 <h1>Privacy Policy</h1>
-<p class="muted">Effective November 11, 2026</p>
+<p class="muted">Effective December 2, 2026</p>
 
 <p>wordsword is a dictionary and vocabulary app. It keeps your data on your iPhone. This policy explains the few things that leave the device, and why.</p>
 
@@ -31,18 +31,19 @@
 <p>Accounts use Sign in with Apple. When you sign in, Apple gives wordsword an anonymous identifier for your account. The first time only, it also gives your first name, if you choose to share it. We use the name only to suggest a username, and we don't ask Apple for your email address. Both the identifier and the username stay on your iPhone. Apple handles sign-in under <a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a>.</p>
 
 <h2>3. What's sent when you look up a word</h2>
-<p>To define a word, wordsword sends <strong>the word you looked up</strong> to two third-party services. To rank its synonyms and explain hard words in its definition, it also sends <strong>a few words from that definition and its synonyms</strong>:</p>
+<p>To define a word, wordsword sends <strong>the word you looked up</strong> to two third-party services, and sometimes to our own sentence service (below). To rank its synonyms and explain hard words in its definition, it also sends <strong>a few words from that definition and its synonyms</strong>:</p>
 <table>
 <tr><th>Service</th><th>What's sent</th><th>Why</th></tr>
 <tr><td>Free Dictionary API (dictionaryapi.dev)</td><td>The word</td><td>Definitions, examples, pronunciation audio</td></tr>
 <tr><td>Datamuse (api.datamuse.com)</td><td>The word, and words from its definition and synonyms</td><td>Definitions, synonyms, spelling suggestions, pronunciation</td></tr>
+<tr><td>wordsword's sentence service (wordsword-api.vercel.app, hosted by Vercel, sentences written by Anthropic's Claude)</td><td>The word, its part of speech and its dictionary definition</td><td>An example sentence for "Use it in a sentence", only when your iPhone can't write one itself and the dictionary has none</td></tr>
 </table>
 <p>When you play a pronunciation, your phone downloads the audio file for that word from the Free Dictionary API.</p>
 <p>The word of the day, the Plexicon word and the Linking words groups are sent the same way, to fetch the meaning shown with them.</p>
 <p>These requests contain only words. They don't include your name, account, username, or any identifier from us. Like any web request, they do include ordinary network information such as your IP address. We never send these services your library or your history, and we don't ask them to link lookups to you. Words already in your library are shown from your phone. At most, one is sent once more to fetch a missing pronunciation.</p>
 
 <h2>4. Explanations written on your phone</h2>
-<p>On iPhones that support Apple Intelligence, wordsword uses Apple's on-device language model to rewrite definitions in plain English and to "Explain it differently". The model runs entirely on your iPhone, so the word and the text it writes never leave it. On other iPhones, wordsword uses the dictionary's own wording.</p>
+<p>On iPhones that support Apple Intelligence, wordsword uses Apple's on-device language model to rewrite definitions in plain English and to "Explain it differently". The model runs entirely on your iPhone, so the word and the text it writes never leave it. On other iPhones, wordsword uses the dictionary's own wording, and real example sentences from the dictionary and WordNet. If a word has none, "Use it in a sentence" asks wordsword's sentence service, as described in section 3. Sentences are stored at that service by word only, so the same word gets the same sentence for everyone.</p>
 
 <h2>5. Voice input</h2>
 <p>If you tap the mic in the search field and say a word, wordsword uses Apple's speech recognition to turn your speech into text.</p>

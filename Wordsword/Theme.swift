@@ -59,9 +59,10 @@ enum Motion {
     static let lift     = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)
     /// The sword slash: ease-out-expo, decisive.
     static let slash    = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.42)
-    /// The search pill absorbing the mic: the system's own glass morph curve — two bubbles flowing
-    /// into one and coming to rest without overshoot (a bounce ripples the joined glass).
-    static let merge    = Animation.smooth(duration: 0.4)
+    /// The search pill absorbing the mic. The two glass shapes touch in the first quarter of the
+    /// travel, so a fast-starting spring rushed the melt through in a couple of frames; an
+    /// ease-in-out lets them drift together, meet slowly, and flow into one with no overshoot.
+    static let merge    = Animation.timingCurve(0.45, 0, 0.2, 1, duration: 0.55)
 }
 
 extension View {
@@ -386,6 +387,11 @@ struct SearchFieldShell<Field: View>: View {
     let field: Field
     let mic: () -> Void
     let clear: () -> Void
+    /// The neon rim round the bar while it waits for a tap (at rest: unfocused, empty, not listening).
+    var neon = false
+    /// Voice, Home only: the bar folds away into the bubble and the bubble is all that's left, wearing
+    /// the neon rim at a faster turn — the one live thing on the screen.
+    var collapsed = false
 
     static var restMargin: CGFloat { 40 }
     /// False while the bar and bubble are moving. The bubble keeps its own glass then, so the container
@@ -403,9 +409,11 @@ struct SearchFieldShell<Field: View>: View {
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 44
 
     init(focused: Bool, merged: Bool, hasText: Bool, listening: Bool, margin: CGFloat,
+         neon: Bool = false, collapsed: Bool = false,
          @ViewBuilder field: () -> Field, mic: @escaping () -> Void, clear: @escaping () -> Void) {
         self.focused = focused; self.merged = merged; self.hasText = hasText; self.listening = listening
-        self.margin = margin; self.field = field(); self.mic = mic; self.clear = clear
+        self.margin = margin; self.neon = neon; self.collapsed = collapsed
+        self.field = field(); self.mic = mic; self.clear = clear
         _shown = State(initialValue: merged)
     }
 
@@ -415,17 +423,23 @@ struct SearchFieldShell<Field: View>: View {
             // two glass shapes melt together as they meet, and the bubble ends up as the bar's
             // trailing button — the mic, or clear once there's text.
             HStack(spacing: shown ? -height : 16) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.body).foregroundStyle(Color.ink2)
-                        .accessibilityHidden(true)
-                    field
+                // Collapsed, the bar leaves the group and its glass morphs into the bubble (matched by id).
+                if !collapsed {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.body).foregroundStyle(Color.ink2)
+                            .accessibilityHidden(true)
+                        field
+                    }
+                    .padding(.leading, 12)
+                    .padding(.trailing, shown ? height : 12)
+                    .frame(minHeight: height)
+                    .searchSurface(Capsule(), focused: focused, paper: true, rim: settled, glass: true,
+                                   flexes: false, id: "bar", in: glassSpace)
+                    .anchorPreference(key: BarBounds.self, value: .bounds) { $0 }
+                    // Its rim and words go with the glass, into the mic, instead of fading where it was.
+                    .transition(.scale(scale: 0.15, anchor: .trailing).combined(with: .opacity))
                 }
-                .padding(.leading, 12)
-                .padding(.trailing, shown ? height : 12)
-                .frame(minHeight: height)
-                .searchSurface(Capsule(), focused: focused, paper: true, rim: settled, glass: true,
-                               flexes: false, id: "bar", in: glassSpace)
 
                 Button(action: merged && hasText ? clear : mic) {
                     bubbleIcon
@@ -434,9 +448,36 @@ struct SearchFieldShell<Field: View>: View {
                         .searchSurface(Circle(), focused: false, paper: !shown,
                                        rim: !shown && settled, glass: !(shown && settled),
                                        flexes: !merged, id: "bubble", in: glassSpace)
+                        .anchorPreference(key: BubbleBounds.self, value: .bounds) { $0 }
                 }
                 .glassPress()
                 .accessibilityLabel(merged && hasText ? "Clear" : listening ? "Stop listening" : "Speak a word")
+            }
+        }
+        // Over the group, not in it: grouped glass is drawn over anything laid on its shapes. Lit only
+        // at rest, so it goes dark the moment the bar starts to merge.
+        .overlayPreferenceValue(BarBounds.self) { bar in
+            if neon, let bar {
+                GeometryReader { g in
+                    let r = g[bar]
+                    NeonRim(shape: Capsule(), lit: !merged)
+                        .frame(width: r.width, height: r.height)
+                        .position(x: r.midX, y: r.midY)
+                }
+                // Collapsing, the bar shrinks into the mic; a fading rim left at its old spot reads as a ghost.
+                .transition(.identity)
+            }
+        }
+        // Listening, the rim moves to the lone bubble and turns three times as fast.
+        .overlayPreferenceValue(BubbleBounds.self) { bubble in
+            if neon, collapsed, let bubble {
+                GeometryReader { g in
+                    let r = g[bubble]
+                    NeonRim(shape: Circle(), period: 2)
+                        .frame(width: r.width, height: r.height)
+                        .position(x: r.midX, y: r.midY)
+                }
+                .transition(.opacity)
             }
         }
         .padding(.horizontal, shown ? 0 : max(0, Self.restMargin - margin))
@@ -465,6 +506,30 @@ struct SearchFieldShell<Field: View>: View {
     }
 }
 
+extension View {
+    /// A downward flick puts the keyboard away, so it never feels stuck behind "tap somewhere else".
+    /// Only while `active`. It goes first, so a flick that starts on a button (a game card) doesn't
+    /// also press it; a tap never moves far enough to be a drag, so it still reaches the button.
+    func flickDownDismissesKeyboard(_ active: Bool, _ dismiss: @escaping () -> Void) -> some View {
+        highPriorityGesture(
+            DragGesture(minimumDistance: 16).onChanged { v in
+                let t = v.translation
+                if t.height > 32, t.height > abs(t.width) * 1.5 { dismiss() }
+            },
+            including: active ? .all : .subviews)
+    }
+}
+
+private struct BarBounds: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+private struct BubbleBounds: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
 /// The website's "New" tag rim, for the app: a pink → purple → blue → cyan ring going round a
 /// shape, with a blurred copy behind it as the glow. Same build as the CSS — one conic gradient
 /// turned by a transform, masked to the edge — so the turning is the compositor's work. It marks
@@ -473,6 +538,8 @@ struct SearchFieldShell<Field: View>: View {
 struct NeonRim<S: InsettableShape>: View {
     let shape: S
     var lit = true
+    /// Seconds a turn: 6 waiting for a tap, 2 while the mic is live.
+    var period: Double = 6
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turned = false
 
@@ -505,7 +572,7 @@ struct NeonRim<S: InsettableShape>: View {
         .accessibilityHidden(true)
         .onAppear {
             guard !reduceMotion else { return }
-            withAnimation(.linear(duration: 6).repeatForever(autoreverses: false)) { turned = true }
+            withAnimation(.linear(duration: period).repeatForever(autoreverses: false)) { turned = true }
         }
     }
 }

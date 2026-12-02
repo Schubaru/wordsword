@@ -23,6 +23,11 @@ struct DefineView: View {
     /// How far into the ranked synonyms "More like" has got. The headword shows none of its own.
     @State private var synonymsShown = 0
     @State private var dictionaryShown = false
+    /// Real usage for the word on screen (dictionary, then WordNet), and how many of them are shown.
+    @State private var examples: [String] = []
+    @State private var examplesShown = 0
+    /// The server's sentence is asked for once per word: it answers the same way each time (cached).
+    @State private var serverAsked = false
     @State private var showLists = false
     @State private var sheetUp = false
     /// The word being looked up while the chain is still empty: `word`, or what the search pill asked for.
@@ -39,7 +44,7 @@ struct DefineView: View {
     @Namespace private var sent
 
     struct Message: Identifiable {
-        enum Kind { case headword(Definition), user(String), text(String), didYouMean([String]), synonyms([String]), loading(knight: Bool), end(String), miss(String) }
+        enum Kind { case headword(Definition), user(String), text(String), senses([String]), didYouMean([String]), synonyms([String]), loading(knight: Bool), end(String), miss(String) }
         let id = UUID()
         var kind: Kind
         /// A user bubble that was a follow-up chip: the chip's matched-geometry id, so the chip becomes it.
@@ -62,7 +67,7 @@ struct DefineView: View {
                     .offset(y: sheetUp ? 0 : 420)
             }
         }
-        .safeAreaInset(edge: .bottom) { searchPill }
+        .safeAreaInset(edge: .bottom) { searchPill.flickDownDismissesKeyboard(searching) { searching = false } }
         .toolbar(.hidden, for: .navigationBar)
         .swipeBack()
         .sheet(isPresented: $showLists) {
@@ -204,7 +209,8 @@ struct DefineView: View {
     // MARK: - follow-ups: the next taps, under the newest answer only
     /// Only when the newest thing in the chat is an answer about `current`: nothing while one is on its
     /// way (so taps can't stack), nothing after a miss or a did-you-mean. "More like" only while there are
-    /// more, the dictionary's wording only until it's been shown.
+    /// more; a sentence only while there's a new one to give; the dictionary only until it's been shown,
+    /// and never when it would just repeat the headline.
     private var followUps: [FollowUp] {
         guard let d = current, !busy, let last = messages.last else { return [] }
         switch last.kind {
@@ -213,18 +219,18 @@ struct DefineView: View {
             return FollowUp.allCases.filter {
                 switch $0 {
                 case .more: d.synonyms.count > synonymsShown
-                case .dictionary: !dictionaryShown && dictionaryWording(d) != nil
+                case .dictionary: !dictionaryShown && !d.senses.isEmpty && !(d.senses.count == 1 && same(d.senses[0], d.simple))
+                case .sentence: Simplifier.modelReady || examplesShown < examples.count || !serverAsked
                 default: true
                 }
             }
         }
     }
 
-    /// The dictionary's own first sense, before Simplifier made it plain.
-    private func dictionaryWording(_ d: Definition) -> String? {
-        guard let raw = d.senses.first?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        let s = raw.prefix(1).uppercased() + raw.dropFirst()
-        return s.last.map { ".!?".contains($0) } == true ? s : s + "."
+    /// Same words, ignoring case and punctuation: "Anything delicate, light and flimsy" vs its tidied line.
+    private func same(_ a: String, _ b: String?) -> Bool {
+        let letters = { (s: String) in s.lowercased().filter { $0.isLetter || $0 == " " } }
+        return b.map { letters(a).hasPrefix(letters($0)) || letters($0).hasPrefix(letters(a)) } ?? false
     }
 
     private var busy: Bool {
@@ -269,6 +275,9 @@ struct DefineView: View {
         case .text(let t):
             Text(t).font(.define).foregroundStyle(Color.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(.opacity.combined(with: .offset(y: 6)))
+        case .senses(let s):
+            SensesList(senses: s)
                 .transition(.opacity.combined(with: .offset(y: 6)))
         case .miss(let t):
             HStack(alignment: .top, spacing: 12) {
@@ -403,6 +412,7 @@ struct DefineView: View {
         let s: String? = switch k {
         case .headword(let d): "\(d.word). \(d.simple ?? "")"
         case .text(let t), .end(let t), .miss(let t): t
+        case .senses(let s): s.joined(separator: ". ")
         case .synonyms(let s): s.joined(separator: ", ")
         case .didYouMean(let s): "Did you mean " + s.joined(separator: " or ")
         default: nil
@@ -413,7 +423,7 @@ struct DefineView: View {
     private func define(_ raw: String, ask: UUID? = nil) async {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let slot = placeholder(knight: true)
-        altsTried = 0; synonymsShown = 0; dictionaryShown = false
+        altsTried = 0; synonymsShown = 0; dictionaryShown = false; examplesShown = 0; serverAsked = false
 
         // Already in the library → instant & offline.
         if let w = Word.find(text, in: context) {
@@ -434,12 +444,14 @@ struct DefineView: View {
                                example: w.example, synonyms: w.synonyms,
                                respelling: w.respelling, audio: w.audioURL)
             finish(d, w, slot, ask)
+            await deepen(d, w, slot: slot)
             return
         }
         switch await Dictionary.lookup(text) {
         case .found(var d):
             d.word = text
-            let simple = await Simplifier.simplify(d)
+            // The dictionary's line goes up now; `deepen` swaps in the plain rewrite when the model has it.
+            let simple = Simplifier.heuristic(d.senses.first ?? "")
             let w = Word(text: text, partOfSpeech: d.partOfSpeech, definition: simple,
                          rawDefinition: d.senses.first ?? "", example: d.example)
             context.insert(w)
@@ -448,6 +460,7 @@ struct DefineView: View {
             if let a = d.audio { w.addTag("audio", a.absoluteString, in: context) }
             w.setSynonyms(Array(d.synonyms.prefix(12)), in: context)
             finish(d, w, slot, ask)
+            await deepen(d, w, slot: slot)
         case .suggestions(let s):
             resolve(slot, .didYouMean(s), ask: ask)
         case .notFound:
@@ -460,9 +473,30 @@ struct DefineView: View {
     private func finish(_ d: Definition, _ w: Word, _ slot: UUID, _ ask: UUID?) {
         var d = d; d.simple = w.definition
         current = d; currentWord = w
+        examples = Simplifier.examples(d)
         Speaker.shared.prefetch(d.audio)   // warm it while they read, so the tap plays instead of waiting
         if chain.last != d.word { withAnimation(anim(Motion.state)) { chain.append(d.word) } }
         resolve(slot, .headword(d), ask: ask)
+    }
+
+    /// Once the headword is up: every sense (the library keeps only the first), then the model's plain
+    /// rewrite crossfaded into the headline. Lands only while this word is still the one on screen.
+    private func deepen(_ d: Definition, _ w: Word, slot: UUID) async {
+        var d = d
+        if d.senses.count <= 1, let fresh = await Dictionary.refresh(d.word, within: 3), fresh.partOfSpeech == d.partOfSpeech {
+            d.senses += fresh.senses.filter { !same($0, d.senses.first) }
+        }
+        if !Simplifier.passes(w.definition, for: w.text) || w.definition == Simplifier.heuristic(d.senses.first ?? ""),
+           let plain = await Simplifier.plainRewrite(d) {
+            w.definition = plain
+        }
+        d.simple = w.definition
+        guard current?.word == d.word else { return }
+        current = d
+        if let i = messages.firstIndex(where: { $0.id == slot }), case .headword(let shown) = messages[i].kind,
+           shown.word == d.word, shown.simple != d.simple {
+            withAnimation(anim(Motion.reveal)) { messages[i].kind = .headword(d) }
+        }
     }
 
     /// A synonym tap or a "did you mean" pick: continue in the same chat.
@@ -484,10 +518,10 @@ struct DefineView: View {
             resolve(placeholder(knight: false), .synonyms(next), ask: q)   // tappable, so the chain can keep going
             return
         case .dictionary:
-            guard let t = dictionaryWording(d) else { return }
+            guard !d.senses.isEmpty else { return }
             let q = ask(f.title(d.word), chip: chip)
             dictionaryShown = true
-            resolve(placeholder(knight: false), .text(t), ask: q)
+            resolve(placeholder(knight: false), .senses(d.senses), ask: q)
             return
         default: break
         }
@@ -496,11 +530,25 @@ struct DefineView: View {
         if f == .explain {
             let t = await Simplifier.explainDifferently(d, tried: altsTried); altsTried += 1
             resolve(slot, .text(t), ask: q)
-        } else if let t = await Simplifier.sentence(d) {
+        } else if let t = await sentence(d) {
             resolve(slot, .text(t), ask: q)
         } else {
-            resolve(slot, .end("The dictionary has no example sentence for \(d.word)"), ask: q)
+            resolve(slot, .end("No example sentence for \(d.word) yet"), ask: q)
         }
+    }
+
+    /// The model's own, else the next real example, else (once) the server's.
+    private func sentence(_ d: Definition) async -> String? {
+        if let t = await Simplifier.modelSentence(d) ?? nextExample() { return t }
+        guard !serverAsked else { return nil }
+        serverAsked = true
+        return await Simplifier.serverSentence(d)
+    }
+
+    private func nextExample() -> String? {
+        guard examplesShown < examples.count else { return nil }
+        defer { examplesShown += 1 }
+        return examples[examplesShown]
     }
 }
 
@@ -556,6 +604,7 @@ private struct HeadwordBubble: View {
             }
             Text(simple).font(.define).foregroundStyle(Color.ink)
                 .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.opacity)   // the plain rewrite fades in over the dictionary's line
                 .opacity(shown ? 1 : 0).offset(y: shown ? 0 : 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -570,6 +619,43 @@ private struct HeadwordBubble: View {
     }
 
     private var simple: String { definition.simple ?? Simplifier.heuristic(definition.senses.first ?? "") }
+}
+
+// MARK: - the dictionary's own entry
+/// Every sense, word for word, numbered. Long entries ("run" has dozens) show six and fold the rest
+/// behind one quiet line, so the sheet doesn't turn into the dense dictionary page we're avoiding.
+private struct SensesList: View {
+    let senses: [String]
+    @State private var all = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let fold = 6
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array((all ? senses : Array(senses.prefix(fold))).enumerated()), id: \.offset) { i, s in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    if senses.count > 1 {
+                        Text("\(i + 1)").font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Color.ink2).frame(minWidth: 16, alignment: .trailing)
+                    }
+                    Text(s.trimmingCharacters(in: .whitespacesAndNewlines)).font(.body).foregroundStyle(Color.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .transition(.opacity)
+            }
+            HStack(spacing: 12) {
+                Text("Wiktionary & WordNet").foregroundStyle(Color.ink2)
+                if senses.count > fold && !all {
+                    Button("\(senses.count - fold) more") {
+                        withAnimation(reduceMotion ? .linear(duration: 0.12) : Motion.reveal) { all = true }
+                    }
+                    .foregroundStyle(Color.pen).fontWeight(.semibold)
+                }
+            }
+            .font(.footnote)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 /// Wrapping row of tappable chips. `.quiet` = synonym tags (low-priority), `.primary` = did-you-mean picks.

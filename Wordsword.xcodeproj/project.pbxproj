@@ -19,6 +19,7 @@
 		2DA46953FED0479D5D871BFE /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8555EA8868781CF56D4058C /* Models.swift */; };
 		2F86ED01E6C4A84FA6E9EA65 /* WordOfTheDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAA322FA2FF30C6C540EDD9F /* WordOfTheDay.swift */; };
 		2FC3F7B99930E2AC0C954AED /* LinkingWordsPuzzles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15B119C064CE24472EB62EA2 /* LinkingWordsPuzzles.swift */; };
+		323B33EF4AA2BE389E6921E6 /* examples.tsv in Resources */ = {isa = PBXBuildFile; fileRef = 3866A64793FB40BCA46FD039 /* examples.tsv */; };
 		32912BDAF1D14119FCA29518 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1914F53D59FF806EE866CFCB /* HomeView.swift */; };
 		32ACD1782D0D2480AE3046C5 /* wheel-common.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2C0426EA64312A40D45FAB7C /* wheel-common.txt */; };
 		36566C3E6A22684F18EA4960 /* WordswordApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79AC5FF4B3F440C2C8754B78 /* WordswordApp.swift */; };
@@ -110,6 +111,7 @@
 		28187C60638F1D6703C0A3C5 /* Simplifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Simplifier.swift; sourceTree = "<group>"; };
 		2C0426EA64312A40D45FAB7C /* wheel-common.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "wheel-common.txt"; sourceTree = "<group>"; };
 		2F180255DBCA559FDA85EDFA /* haiku-classics.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "haiku-classics.txt"; sourceTree = "<group>"; };
+		3866A64793FB40BCA46FD039 /* examples.tsv */ = {isa = PBXFileReference; path = examples.tsv; sourceTree = "<group>"; };
 		3C5D14C2424FA7BEB7644E59 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		44C38DA9F8FA3A1838A7E025 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		48349D73C8FDF7546C028DAC /* WordWheelRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordWheelRules.swift; sourceTree = "<group>"; };
@@ -171,6 +173,7 @@
 				9B23A28DD3DD5ED7E33F9F14 /* DefineView.swift */,
 				A4BB60849D2099216E44C35A /* Dictionary.swift */,
 				E6CB1089006454D1B38FF9EC /* Doodles.swift */,
+				3866A64793FB40BCA46FD039 /* examples.tsv */,
 				8373E914CCD11112D8F478E1 /* FlashcardsView.swift */,
 				1914F53D59FF806EE866CFCB /* HomeView.swift */,
 				DCDAA6672EC4DFAE844077BF /* Info.plist */,
@@ -376,6 +379,7 @@
 			files = (
 				B3E6F62001F8B99E8F57DAAD /* Assets.xcassets in Resources */,
 				9EA392B633DE8F8F18ECBD05 /* PrivacyInfo.xcprivacy in Resources */,
+				323B33EF4AA2BE389E6921E6 /* examples.tsv in Resources */,
 				3808BDB30E25BEBC2658913F /* haiku-classics.txt in Resources */,
 				D1AEA0DEFACD52B38D9993FF /* haiku-common.txt in Resources */,
 				7D7F3EB2CE417723734CEF3E /* haiku-words.txt in Resources */,

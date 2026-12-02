@@ -7,17 +7,19 @@ import FoundationModels
 /// one plain sentence, no jargon, never defines the word with itself.
 /// Uses Apple's on-device model when the toolchain/device has it; otherwise honest heuristics.
 enum Simplifier {
-    /// Dictionary first. The on-device model once turned cleft's "An opening, fissure, or V-shaped
-    /// indentation…" into "A crack is an opening…" — it defined the synonym. So the dictionary's own
-    /// wording, tidied, is the headline; the model only rewrites a sense too long to take in at a
-    /// glance, and its reply is shown only if it `passes`.
-    static let rewriteOver = 100
-
+    /// The headline is the model's plain, 10th-grade rewrite of the dictionary's first sense, checked
+    /// by `passes`: the model once turned cleft's "An opening, fissure, or V-shaped indentation…" into
+    /// "A crack is an opening…" — it defined the synonym. Without the model (or a failed check) the
+    /// dictionary's own wording, tidied, is the headline.
     static func simplify(_ d: Definition) async -> String {
-        let plain = heuristic(d.senses.first ?? "")
-        guard plain.count > rewriteOver,
-              let s = await ask("Rewrite this dictionary definition of \"\(d.word)\" (\(d.partOfSpeech)) as ONE plain-English sentence a smart 16-year-old would get instantly. Start with the meaning itself, not with another word followed by \"is\". Do not use the word itself. Reply with only the sentence.\n\nDefinition: \(d.senses.first ?? "")"),
-              passes(s, for: d.word) else { return plain }
+        await plainRewrite(d) ?? heuristic(d.senses.first ?? "")
+    }
+
+    /// Just the model's rewrite, or nil — for showing the dictionary line first and swapping this in.
+    static func plainRewrite(_ d: Definition) async -> String? {
+        guard let sense = d.senses.first, !sense.isEmpty,
+              let s = await ask("Rewrite this dictionary definition of \"\(d.word)\" (\(d.partOfSpeech)) as ONE plain-English sentence at a 10th-grade reading level, so it clicks instantly. Start with the meaning itself, not with another word followed by \"is\". Do not use the word itself. Reply with only the sentence.\n\nDefinition: \(sense)"),
+              passes(s, for: d.word) else { return nil }
         return s
     }
 
@@ -41,7 +43,12 @@ enum Simplifier {
         assert(passes("It means feeling hopeful that things will go well.", for: "sanguine"))
         assert(tidy("Sure! Here's a sentence using \"sanguine\": \"She stayed sanguine.\"") == "She stayed sanguine.")
         assert(tidy("here's a different way to explain 'cleft': A split.") == "A split.")
+        assert(tidy("This term is used to describe something very thin.") == "Something very thin.")
         assert(uses("Her hopes stayed sanguine.", "sanguine") && uses("She was happier.", "happy") && !uses("A split.", "cleft"))
+        let gossamer = Definition(word: "gossamer", partOfSpeech: "noun", senses: ["Anything delicate, light and flimsy."], synonyms: [])
+        assert(examples(gossamer).first == "Gossamer shading through his playing.")
+        let sanguine = Definition(word: "sanguine", partOfSpeech: "adjective", senses: ["Anticipating the best; optimistic"], synonyms: [])
+        assert(examples(sanguine).isEmpty)   // WordNet's only example is the complexion sense
     }
     #endif
 
@@ -127,13 +134,57 @@ enum Simplifier {
         return Array(ws.filter { $0.count >= 4 && $0 != word && !filler.contains($0) }.prefix(5))
     }
 
-    /// The model's sentence if it really uses the word, else the dictionary's example, else nil:
-    /// a made-up template ("It was so sanguine that everyone noticed") misuses more words than it helps.
-    static func sentence(_ d: Definition) async -> String? {
-        let reply = await ask("Write one natural, modern example sentence using the word \"\(d.word)\" as a \(d.partOfSpeech), the kind you'd find in a novel. Reply with only the sentence.")
-        if let s = reply, uses(s, d.word) { return firstSentences(s, 1) }
-        if let e = d.example, !e.isEmpty { return e.prefix(1).uppercased() + e.dropFirst() }
-        return nil
+    /// A fresh sentence from the model, or nil when it's unavailable or doesn't really use the word.
+    /// A made-up template ("It was so sanguine that everyone noticed") misuses more words than it helps.
+    static func modelSentence(_ d: Definition) async -> String? {
+        let reply = await ask("Write one natural, modern example sentence using the word \"\(d.word)\" as a \(d.partOfSpeech), in the sense \"\(d.senses.first ?? "")\", the kind you'd find in a novel. Reply with only the sentence.")
+        guard let s = reply, uses(s, d.word) else { return nil }
+        return firstSentences(s, 1)
+    }
+
+    /// The last resort, for a phone without the model and a word without an example: wordsword's own
+    /// server (server/api/sentence.js) writes one. Only the word, its part of speech and the dictionary's
+    /// sense are sent. Nil when offline, slow, or the reply doesn't use the word.
+    static func serverSentence(_ d: Definition) async -> String? {
+        var u = URLComponents(string: "https://wordsword-api.vercel.app/api/sentence")!
+        u.queryItems = [.init(name: "word", value: d.word.lowercased()), .init(name: "pos", value: d.partOfSpeech),
+                        .init(name: "sense", value: String((d.senses.first ?? "").prefix(300)))]
+        var req = URLRequest(url: u.url!, timeoutInterval: 8)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        struct Reply: Decodable { let sentence: String }
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let s = try? JSONDecoder().decode(Reply.self, from: data).sentence, uses(s, d.word) else { return nil }
+        return firstSentences(tidy(s), 1)
+    }
+
+    /// Real usage from the dictionary and WordNet, for this word and the sense on screen, best first.
+    /// WordNet's examples belong to a sense, so one for another sense (sanguine's "a fresh and sanguine
+    /// complexion" under "optimistic") is left out rather than shown wrong.
+    static func examples(_ d: Definition) -> [String] {
+        let sense = stems(d.senses.first ?? "")
+        var out = d.example.map { [$0] } ?? []
+        // Same meaning in another part of speech still shows the word in use ("gossamer shading" for the
+        // noun sense "anything delicate, light"), so it counts, after the same part of speech.
+        out += WordNetExamples.lookup(d.word)
+            .map { ($0.example, $0.pos == d.partOfSpeech ? 1 : 0, sense.intersection(stems($0.gloss)).count) }
+            .filter { $0.2 > 0 }
+            .sorted { ($0.1, $0.2, $0.0.count) > ($1.1, $1.2, $1.0.count) }
+            .map(\.0)
+        var seen = Set<String>()
+        return out.map(sentenceCase).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
+
+    /// Content words cut to five letters, so "delicate" meets "delicacy" and "light" meets "lightness".
+    private static func stems(_ s: String) -> Set<String> {
+        Set(s.lowercased().split { !$0.isLetter }.filter { $0.count >= 4 && !filler.contains(String($0)) }.map { String($0.prefix(5)) })
+    }
+
+    private static func sentenceCase(_ e: String) -> String {
+        let t = e.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let f = t.first else { return "" }
+        let s = f.uppercased() + t.dropFirst()
+        return ".!?".contains(s.last!) ? s : s + "."
     }
 
     /// The reply mentions the word, allowing a changed ending (happy → happier, sanguine → sanguinely).
@@ -147,9 +198,12 @@ enum Simplifier {
     /// wraps its answer in quotes. Strip both, so every caller sees only the answer.
     static func tidy(_ raw: String) -> String {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        for preamble in [#"(?i)^(sure|of course|okay|ok|certainly)[!.,]\s*"#, #"(?i)^(here(?:'|’)s|here is)[^:\n]*:\s*"#] {
+        for preamble in [#"(?i)^(sure|of course|okay|ok|certainly)[!.,]\s*"#, #"(?i)^(here(?:'|’)s|here is)[^:\n]*:\s*"#,
+                         // "This term is used to describe something thin…" → "Something thin…"
+                         #"(?i)^(this|the) (term|word) (is used to describe|is used for|describes|refers to)\s+"#] {
             s = s.replacingOccurrences(of: preamble, with: "", options: .regularExpression)
         }
+        if let f = s.first, f.isLowercase { s = f.uppercased() + s.dropFirst() }
         return s.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”' \n"))
     }
 
@@ -167,7 +221,7 @@ enum Simplifier {
     }
 
     // MARK: - on-device model
-    private static var modelReady: Bool {
+    static var modelReady: Bool {
         #if canImport(FoundationModels)
         if #available(iOS 26, *) { return SystemLanguageModel.default.isAvailable }
         #endif
@@ -185,20 +239,51 @@ enum Simplifier {
     private static func ask(_ prompt: String) async -> String? {
         #if canImport(FoundationModels)
         if #available(iOS 26, *) {
+            #if DEBUG
+            let start = Date()
+            print("[model] availability:", SystemLanguageModel.default.availability)
+            #endif
             guard SystemLanguageModel.default.isAvailable else { return nil }
             // A reply that hasn't landed in 8s isn't coming in time to help; nil lets the fallbacks answer.
             return await withTaskGroup(of: String?.self) { g in
                 g.addTask {
                     let session = LanguageModelSession(instructions: "You are wordsword, a sharp friend who explains words in plain English. Be brief. Never use markdown.")
-                    return (try? await session.respond(to: prompt).content).map(tidy)
+                    do { return tidy(try await session.respond(to: prompt).content) }
+                    catch {
+                        #if DEBUG
+                        print("[model] error after \(Date().timeIntervalSince(start))s:", error)
+                        #endif
+                        return nil
+                    }
                 }
                 g.addTask { try? await Task.sleep(for: .seconds(timeout)); return nil }
                 let first = await g.next() ?? nil
                 g.cancelAll()
+                #if DEBUG
+                print("[model] \(first == nil ? "nil" : "reply") in \(String(format: "%.1f", Date().timeIntervalSince(start)))s for:", prompt.prefix(50))
+                #endif
                 return first
             }
         }
         #endif
         return nil
+    }
+}
+
+/// WordNet 3.0's usage examples, bundled as examples.tsv (word, pos, example, sense gloss; built by
+/// Scripts/make-examples.py). Read once, searched in place: no index, no parse of the whole file.
+enum WordNetExamples {
+    private static let text: String = {
+        guard let url = Bundle.main.url(forResource: "examples", withExtension: "tsv"),
+              let s = try? String(contentsOf: url, encoding: .utf8) else { return "" }
+        return "\n" + s
+    }()
+
+    static func lookup(_ word: String) -> [(pos: String, example: String, gloss: String)] {
+        text.ranges(of: "\n\(word.lowercased())\t").compactMap { r in
+            let end = text[r.upperBound...].firstIndex(of: "\n") ?? text.endIndex
+            let cols = text[r.upperBound..<end].split(separator: "\t", omittingEmptySubsequences: false)
+            return cols.count == 3 ? (String(cols[0]), String(cols[1]), String(cols[2])) : nil
+        }
     }
 }

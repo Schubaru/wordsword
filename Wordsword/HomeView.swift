@@ -125,6 +125,18 @@ struct HomeView: View {
                     .animation(reduceMotion ? nil : Motion.state, value: expanded || focused)
                     .allowsHitTesting(false)
 
+                // Voice takes the middle of the page, and the whole screen is the "done" button: a tap
+                // anywhere defines what was heard, same as the mic.
+                if toVoice > 0 {
+                    VoiceStage(voice: voice)
+                        .opacity(fadeIn(toVoice, from: 0.2))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture { voice.finish() }
+                        .accessibilityAction { voice.finish() }
+                        .transition(.opacity)
+                }
+
                 // The search row floats at the bottom over everything, page or history, and rides up
                 // on the keyboard (this layer keeps the keyboard's safe area; the paper ignores it).
                 searchBlock
@@ -146,6 +158,9 @@ struct HomeView: View {
                     .accessibilityHidden(!showBanner)
                     .zIndex(1)
             }
+            // Keyboard up, a flick down anywhere above it (page or bar) puts it away. Not while the
+            // history sheet is up: its list already drags the keys down with the scroll.
+            .flickDownDismissesKeyboard(focused && !expanded) { focused = false }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .define(let w):        DefineView(word: w).id(w)   // fresh chat per word, even on in-place route swaps (deep links)
@@ -234,7 +249,8 @@ struct HomeView: View {
     // MARK: header — the knight, library, settings
     private var header: some View {
         HStack {
-            KnightMark(swing: swing).frame(width: 44, height: 44)
+            // Listening, he's down in the middle of the page instead.
+            KnightMark(swing: swing).frame(width: 44, height: 44).opacity(1 - toVoice)
             Spacer()
             GlassIcon("books.vertical", "Library") { router.path.append(.library) }
             GlassIcon("gearshape", "Settings") { router.path.append(.settings) }
@@ -259,10 +275,14 @@ struct HomeView: View {
     private var searchBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
             caption
+            // Listening, the bar folds into the mic and the clock steps out, so the mic is alone,
+            // centred under the knight.
             HStack(spacing: 12) {
                 searchField
-                historyButton
+                if toVoice == 0 { historyButton.transition(.opacity.combined(with: .scale(scale: 0.6))) }
             }
+            .frame(maxWidth: .infinity)
+            .animation(reduceMotion ? nil : Motion.merge, value: toVoice > 0)
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 8)
@@ -298,18 +318,23 @@ struct HomeView: View {
     /// The search bar (`SearchFieldShell`): at rest a shorter pill with the mic beside it, and one wide
     /// bar while you type, talk, or have something in it. No submit button: the keyboard's "go" does it.
     private var searchField: some View {
-        SearchFieldShell(focused: focused,
-                         merged: focused || !input.isEmpty || toVoice > 0,
-                         hasText: !input.isEmpty,
-                         listening: toVoice > 0,
+        let listening = toVoice > 0
+        return SearchFieldShell(focused: focused,
+                         merged: (focused || !input.isEmpty) && !listening,
+                         hasText: !input.isEmpty && !listening,
+                         listening: listening,
                          // The row already holds the clock inside Home's margin: no extra inset at rest.
-                         margin: SearchFieldShell<EmptyView>.restMargin) {
+                         margin: SearchFieldShell<EmptyView>.restMargin,
+                         neon: true,
+                         collapsed: listening) {
             inputLine
         } mic: {
-            if toVoice > 0 { voice.finish() } else { listen() }
+            if listening { voice.finish() } else { listen() }
         } clear: {
             input = ""; alternates = []
         }
+        // The live mic swells a little, so it reads as the one thing on the screen.
+        .scaleEffect(listening && !reduceMotion ? 1.18 : 1)
         .animation(reduceMotion ? nil : Motion.state, value: input.isEmpty)
     }
 
@@ -336,12 +361,9 @@ struct HomeView: View {
 
     private var inputLine: some View {
         ZStack(alignment: .leading) {
-            // The placeholder crossfades rather than swapping, so the line never blinks empty.
-            if input.isEmpty, voice.heard.isEmpty {
+            // What the mic hears shows under the knight (`VoiceStage`); the bar is folded away by then.
+            if input.isEmpty {
                 Text("Search a word").font(inputFont).foregroundStyle(Color.ink2.opacity(0.8))
-                    .opacity(fadeOut(toVoice))
-                Text("say a word").font(inputFont).foregroundStyle(Color.ink2.opacity(0.8))
-                    .opacity(fadeIn(toVoice))
             }
             TextField("", text: $input)
                 .font(inputFont).foregroundStyle(Color.ink)
@@ -349,19 +371,7 @@ struct HomeView: View {
                 .submitLabel(.go)
                 .focused($focused)
                 .onSubmit(go)
-                .opacity(fadeOut(toVoice))
                 .accessibilityLabel("Word to define")
-            // What the mic has so far, in the same hand as the typed line. Grey while it's still a
-            // guess, ink once the recogniser commits — the ink firming up is the "I got that" cue.
-            if !voice.heard.isEmpty {
-                Text(voice.heard)
-                    .font(inputFont).foregroundStyle(voice.settled ? Color.ink : Color.ink2)
-                    .lineLimit(1).minimumScaleFactor(0.55)
-                    .opacity(fadeIn(toVoice))
-                    .animation(reduceMotion ? nil : Motion.feedback, value: voice.settled)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
         }
         .animation(reduceMotion ? nil : Motion.state, value: input.isEmpty)
     }
@@ -372,19 +382,7 @@ struct HomeView: View {
     /// did-you-mean lands on a small sheet, since the page under it is still showing. At rest it's
     /// nothing at all.
     @ViewBuilder private var caption: some View {
-        if toVoice > 0 {
-            VStack(alignment: .leading, spacing: 4) {
-                ListeningRule(levels: voice.levels, draw: reduceMotion ? 1 : CGFloat(fadeIn(toVoice, from: 0.35)))
-                    .doodle(.pen, width: 2)
-                    .frame(height: 22)        // a Shape is greedy; pin it or it grows the whole row
-                    .opacity(fadeIn(toVoice, from: 0.35))
-                Text("Listening — tap the mic when you're done")
-                    .font(.caption).foregroundStyle(Color.ink2)
-                    .opacity(fadeIn(toVoice))
-            }
-            .padding(.horizontal, 12)
-            .transition(.opacity)
-        } else if hint != nil || !alternates.isEmpty {
+        if toVoice == 0, hint != nil || !alternates.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 if let hint {
                     // Side by side while it fits; stacked once the text size says it doesn't.
@@ -675,5 +673,58 @@ private extension View {
         if !active { self }
         else if #available(iOS 18, *) { symbolEffect(.rotate.counterClockwise.byLayer, value: trigger) }
         else { symbolEffect(.bounce, value: trigger) }
+    }
+}
+
+// MARK: - voice: the knight listens in the middle of the page
+
+/// The knight, the pen line that moves with your voice just under him, what he's heard so far, and a
+/// caption — motion is never the only sign the mic is live. Its own view so the ~30 level updates a
+/// second redraw this, not all of Home.
+private struct VoiceStage: View {
+    let voice: VoiceListener
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ListeningKnight(level: voice.levels.last ?? 0, sure: voice.settled)
+                .frame(width: 120, height: 120)
+            ListeningRule(levels: voice.levels, draw: 1)
+                .doodle(.pen, width: 2)
+                .frame(width: 220, height: 22)       // a Shape is greedy; pin it
+            // Grey while it's still a guess, ink once the recogniser commits: the "I got that" cue.
+            Text(voice.heard.isEmpty ? " " : voice.heard)
+                .font(.logo)
+                .foregroundStyle(voice.settled ? Color.ink : Color.ink2)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .animation(reduceMotion ? nil : Motion.feedback, value: voice.settled)
+            Text("Listening — tap anywhere when you're done")
+                .font(.caption).foregroundStyle(Color.ink2)
+        }
+        .padding(.horizontal, 40)
+        .offset(y: -32)        // optical centre: the mic row weighs down the bottom
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Double-tap when you're done")
+    }
+}
+
+/// He sways the whole time the mic is open, so the page reads as live even in silence; leans in and
+/// lifts with how loud you are; and raises his sword once the recogniser is sure of the word.
+private struct ListeningKnight: View {
+    var level: CGFloat
+    var sure: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let lift = reduceMotion ? 0 : level
+        KnightDoodle(pose: sure ? .cheer : .idle, color: .ink, accent: .pen)
+            .rotationEffect(.degrees(Double(lift) * 8), anchor: .bottom)
+            .offset(y: -lift * 10)
+            .animation(.spring(response: 0.2, dampingFraction: 0.55), value: lift)
+            .phaseAnimator(reduceMotion ? [false] : [false, true]) { knight, right in
+                knight.rotationEffect(.degrees(right ? 3 : -3), anchor: .bottom)
+            } animation: { _ in .easeInOut(duration: 0.7) }
+            .accessibilityHidden(true)
     }
 }
