@@ -425,7 +425,7 @@ struct SearchFieldShell<Field: View>: View {
                 .padding(.trailing, shown ? height : 12)
                 .frame(minHeight: height)
                 .searchSurface(Capsule(), focused: focused, paper: true, rim: settled, glass: true,
-                               id: "bar", in: glassSpace)
+                               flexes: false, id: "bar", in: glassSpace)
 
                 Button(action: merged && hasText ? clear : mic) {
                     bubbleIcon
@@ -433,7 +433,7 @@ struct SearchFieldShell<Field: View>: View {
                         .contentShape(Circle())
                         .searchSurface(Circle(), focused: false, paper: !shown,
                                        rim: !shown && settled, glass: !(shown && settled),
-                                       id: "bubble", in: glassSpace)
+                                       flexes: !merged, id: "bubble", in: glassSpace)
                 }
                 .glassPress()
                 .accessibilityLabel(merged && hasText ? "Clear" : listening ? "Stop listening" : "Speak a word")
@@ -531,12 +531,16 @@ private extension View {
     /// own (`.identity` hands it to whatever it has melted into).
     /// `id` names the shape to its container, so the glass morphs between the two layouts as a pair
     /// instead of being re-blobbed frame by frame.
+    /// `flexes` is interactive glass (it swells under the finger and springs back). Only the bubble at
+    /// rest gets it, as a button: interactive glass holds its own shape through that press-and-release,
+    /// so a bar that flexes on the tap that focuses it sits out the merge and then jumps onto the mic.
     @ViewBuilder func searchSurface(_ shape: some InsettableShape, focused: Bool, paper: Bool,
-                                    rim: Bool, glass: Bool, id: String, in space: Namespace.ID) -> some View {
+                                    rim: Bool, glass: Bool, flexes: Bool,
+                                    id: String, in space: Namespace.ID) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26, *) {
             glassRim(shape, visible: rim)
-                .glassEffect(glass ? .regular.interactive() : .identity, in: shape)
+                .glassEffect(glass ? .regular.interactive(flexes) : .identity, in: shape)
                 .glassEffectID(id, in: space)
         } else { paperSurface(shape, focused: focused, visible: paper) }
         #else
