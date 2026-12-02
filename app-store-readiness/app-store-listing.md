@@ -193,7 +193,7 @@ All three were live on 2026-11-01 (HTTP 200, served by GitHub Pages from `docs/`
 
 ---
 
-## Version 1.1 (build 5) — drafted 2026-12-02, not yet pasted into App Store Connect
+## Version 1.1 (build 7) — submitted for review 2026-12-02
 
 Haiklu changed in 1.1: five guesses, letter clues, classic Sundays. Four fields need new text. Character counts are from Python `len()`.
 
@@ -206,12 +206,14 @@ Haiklu, the daily haiku with one word missing, got friendlier.
 • Your guess is pencilled into the poem as you type, so you can read it in place.
 • Stuck? After two misses the blank shows how long the word is. After three, it gives you the first letter.
 • "Warmer" and "Colder" tell you which way to go, and opposites no longer score as near misses.
+• A mark by each guess: fire when you got warmer, ice when you got colder, and a popper when you find the word.
+• Hints you buy sit right above the guess box. Use the arrows to look back through them.
 • When the day is done you see what the word means, right under the poem.
 • Sundays are for the classics: Bashō, Buson, Issa and Shiki, in new translations. Every poem is signed.
 • A quiet record of your days: played, average, best. No streak to lose.
 • New winter haiku through the end of February.
 ```
-**681 / 4000 characters.**
+**882 / 4000 characters.**
 
 ### Promotional text (limit 170) — replaces section 4
 
@@ -230,8 +232,8 @@ Adds 51 characters to the description.
 ### Review notes — replace the "Games" paragraph in section 7
 
 ```text
-Games (Home → Play with words): Haiklu (a daily haiku with one word missing, 5 guesses scored 1–100; the blank shows the word's length after two misses and its first letter after three), Plexicon (find a daily five-letter word in 6 guesses, then see its meaning), Linking words (sort 16 words into four groups of synonyms, each shown with its meaning) and Word Wheel (spell words from a letter wheel). The daily games change at local midnight. Coins are earned by playing Word Wheel and Haiklu and spent on hints. They can't be bought and have no cash value. Most haiku are original, written for the app. On Sundays the haiku is a public-domain classic (Bashō, Buson, Issa, Shiki, Ransetsu; all died before 1903) in a new English translation made for the app, credited to the poet under the poem.
+Games (Home → Play with words): Haiklu (a daily haiku with one word missing, 5 guesses scored 1–100; the blank shows the word's length after two misses and its first letter after three), Plexicon (find a daily five-letter word in 6 guesses, then see its meaning), Linking words (sort 16 words into four groups of synonyms, each shown with its meaning) and Word Wheel (spell words from a letter wheel). The daily games change at local midnight. Coins are earned by playing Word Wheel and Haiklu and spent on hints in either game (one shared wallet). They can't be bought and have no cash value. Most haiku are original, written for the app. On Sundays the haiku is a public-domain classic (Bashō, Buson, Issa, Shiki, Ransetsu; all died before 1903) in a new English translation made for the app, credited to the poet under the poem.
 ```
 Adds 289 characters. This also corrects two lines that 1.1 makes untrue: "The haiku are original" (Sundays are now translated classics) and "Word Wheel coins" (Haiklu earns and spends them too).
 
-Before submitting: check each classic's Japanese original and year in `Wordsword/Games/haiku-classics.txt` against a printed source, and regenerate the Haiklu store screenshot (it shows four guess lines and the hint in the header).
+Done before submitting: classics checked against a printed source (Alex), Haiklu store screenshot re-shot mid-game (7736a00).
