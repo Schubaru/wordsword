@@ -283,7 +283,7 @@ struct HomeView: View {
                 .contentShape(Circle())
                 .glassy(Circle(), tint: expanded ? .pen : nil)
         }
-        .buttonStyle(.plain)
+        .glassPress()
         .accessibilityLabel("History")
         .accessibilityHint(expanded ? "Hides your past words" : "Shows your past words")
         .accessibilityAddTraits(expanded ? .isSelected : [])

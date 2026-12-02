@@ -150,7 +150,7 @@ struct HaikuzyView: View {
                 .contentShape(Circle())
                 .glassy(Circle())
         }
-        .buttonStyle(PressStyle())
+        .glassPress()
         .disabled(!enabled)
         .accessibilityLabel(label)
     }
@@ -173,8 +173,7 @@ struct HaikuzyView: View {
             .contentShape(Capsule())
             .glassy(Capsule())
         }
-        // Interactive glass does its own press.
-        .buttonStyle(.plain)
+        .glassPress()
         .disabled(price == nil)
         .accessibilityLabel(price.map { short > 0 ? "Hint, \($0) coins, \(short) more needed" : "Hint, \($0) coins" } ?? "All hints used")
     }

@@ -59,8 +59,9 @@ enum Motion {
     static let lift     = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)
     /// The sword slash: ease-out-expo, decisive.
     static let slash    = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.42)
-    /// The search pill absorbing the mic: two bubbles meeting, a touch of give, then still.
-    static let merge    = Animation.spring(response: 0.45, dampingFraction: 0.78)
+    /// The search pill absorbing the mic: the system's own glass morph curve — two bubbles flowing
+    /// into one and coming to rest without overshoot (a bounce ripples the joined glass).
+    static let merge    = Animation.smooth(duration: 0.4)
 }
 
 extension View {
@@ -350,8 +351,21 @@ struct GlassIcon: View {
                 .glassy(Circle())
         }
         .accessibilityLabel(label)
-        // Interactive glass does its own press; PressStyle on top would squash it twice.
-        if #available(iOS 26, *) { button.buttonStyle(.plain) } else { button.buttonStyle(PressStyle()) }
+        button.glassPress()
+    }
+}
+
+/// Interactive glass does its own press (it flexes and lights under the finger), so a glass button's
+/// label passes straight through: `PressStyle` would squash it twice and `.plain` dims the icon on top.
+struct GlassPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+extension View {
+    /// The press for a button drawn with `glassy` or `SearchFieldShell`: the glass's own on iOS 26,
+    /// `PressStyle` before that (no interactive glass to do it).
+    @ViewBuilder func glassPress() -> some View {
+        if #available(iOS 26, *) { buttonStyle(GlassPressStyle()) } else { buttonStyle(PressStyle()) }
     }
 }
 
@@ -377,8 +391,14 @@ struct SearchFieldShell<Field: View>: View {
     /// False while the bar and bubble are moving. The bubble keeps its own glass then, so the container
     /// melts it into the bar as they meet (and pinches it off as they part), and the hairlines step
     /// aside so they don't cut across the joining glass. Once still, a merged bubble gives up its glass
-    /// — one shape, one highlight, no ring — and the rims come back.
+    /// — one shape, one highlight, no ring — and the rims ease back in.
     @State private var settled = true
+    /// `merged` as the glass is drawing it. It follows `merged` inside its own `Motion.merge`, so the
+    /// settle step runs when that motion actually lands rather than on a guessed timer.
+    @State private var shown: Bool
+    /// Bumped per change, so a merge interrupted by an unmerge doesn't settle mid-flight.
+    @State private var flight = 0
+    @Namespace private var glassSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 44
 
@@ -386,6 +406,7 @@ struct SearchFieldShell<Field: View>: View {
          @ViewBuilder field: () -> Field, mic: @escaping () -> Void, clear: @escaping () -> Void) {
         self.focused = focused; self.merged = merged; self.hasText = hasText; self.listening = listening
         self.margin = margin; self.field = field(); self.mic = mic; self.clear = clear
+        _shown = State(initialValue: merged)
     }
 
     var body: some View {
@@ -393,7 +414,7 @@ struct SearchFieldShell<Field: View>: View {
             // The bubble never leaves: merging, the gap closes past zero so the bar runs under it, the
             // two glass shapes melt together as they meet, and the bubble ends up as the bar's
             // trailing button — the mic, or clear once there's text.
-            HStack(spacing: merged ? -height : 16) {
+            HStack(spacing: shown ? -height : 16) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.body).foregroundStyle(Color.ink2)
@@ -401,32 +422,35 @@ struct SearchFieldShell<Field: View>: View {
                     field
                 }
                 .padding(.leading, 12)
-                .padding(.trailing, merged ? height : 12)
+                .padding(.trailing, shown ? height : 12)
                 .frame(minHeight: height)
-                .searchSurface(Capsule(), focused: focused, paper: true, rim: settled, glass: true)
+                .searchSurface(Capsule(), focused: focused, paper: true, rim: settled, glass: true,
+                               id: "bar", in: glassSpace)
 
                 Button(action: merged && hasText ? clear : mic) {
                     bubbleIcon
                         .frame(width: height, height: height)
                         .contentShape(Circle())
-                        .searchSurface(Circle(), focused: false, paper: !merged,
-                                       rim: !merged && settled, glass: !(merged && settled))
+                        .searchSurface(Circle(), focused: false, paper: !shown,
+                                       rim: !shown && settled, glass: !(shown && settled),
+                                       id: "bubble", in: glassSpace)
                 }
-                .buttonStyle(.plain)
+                .glassPress()
                 .accessibilityLabel(merged && hasText ? "Clear" : listening ? "Stop listening" : "Speak a word")
             }
         }
-        .padding(.horizontal, merged ? 0 : max(0, Self.restMargin - margin))
-        .animation(reduceMotion ? nil : Motion.merge, value: merged)
-        .onChange(of: merged) {
-            guard !reduceMotion else { return }
+        .padding(.horizontal, shown ? 0 : max(0, Self.restMargin - margin))
+        .onChange(of: merged) { _, now in
+            guard !reduceMotion else { shown = now; return }
+            flight += 1
+            let this = flight
+            // Rims step aside quickly, the glass flows, and only once it has landed do the shapes
+            // hand over (the bubble's glass morphs into the bar, matched by id) and the rims ease back.
             withAnimation(Motion.feedback) { settled = false }
-        }
-        .task(id: merged) {
-            // ponytail: fixed wait ≈ Motion.merge reaching its target; retune both together.
-            try? await Task.sleep(for: .seconds(0.4))
-            guard !Task.isCancelled else { return }
-            withAnimation(Motion.state) { settled = true }
+            withAnimation(Motion.merge) { shown = now } completion: {
+                guard this == flight else { return }
+                withAnimation(Motion.reveal) { settled = true }
+            }
         }
     }
 
@@ -436,7 +460,7 @@ struct SearchFieldShell<Field: View>: View {
         let clearing = merged && hasText
         return Image(systemName: clearing ? "xmark.circle.fill" : listening ? "mic.fill" : "mic")
             .font(.body.weight(.medium))
-            .foregroundStyle(listening ? Color.pen : merged ? Color.ink2 : Color.ink)
+            .foregroundStyle(listening ? Color.pen : shown ? Color.ink2 : Color.ink)
             .contentTransition(.symbolEffect(.replace))
     }
 }
@@ -505,12 +529,15 @@ private extension View {
     /// on glass, drops its rim there, or the bar shows a ring around its own button).
     /// `rim` and `glass` are the glass side only: the hairline, and whether this shape has glass of its
     /// own (`.identity` hands it to whatever it has melted into).
+    /// `id` names the shape to its container, so the glass morphs between the two layouts as a pair
+    /// instead of being re-blobbed frame by frame.
     @ViewBuilder func searchSurface(_ shape: some InsettableShape, focused: Bool, paper: Bool,
-                                    rim: Bool, glass: Bool) -> some View {
+                                    rim: Bool, glass: Bool, id: String, in space: Namespace.ID) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26, *) {
             glassRim(shape, visible: rim)
                 .glassEffect(glass ? .regular.interactive() : .identity, in: shape)
+                .glassEffectID(id, in: space)
         } else { paperSurface(shape, focused: focused, visible: paper) }
         #else
         paperSurface(shape, focused: focused, visible: paper)
