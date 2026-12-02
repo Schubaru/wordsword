@@ -28,8 +28,7 @@ const total = () => save.guesses.reduce((t, g) => t + g.score, 0) +
   (save.guesses.some(g => g.score === 100) ? (MAX - save.guesses.length) * 100 : 0);
 
 const cap = caption($('#caption'), () => {
-  if (phase === 'won') return 'Next haiku at midnight';
-  if (phase === 'lost') return `It was “${answer}”`;
+  if (phase !== 'playing') return ''; // the poem says it: green found, purple given
   const left = MAX - save.guesses.length;
   return !save.guesses.length ? 'Guess the missing word' : left === 1 ? 'Last guess' : `${left} guesses left`;
 });

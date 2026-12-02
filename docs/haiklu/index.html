@@ -29,8 +29,8 @@
 .written{white-space:nowrap}
 .written.cut{animation:cut .55s var(--ease-out) both}
 @keyframes cut{from{clip-path:polygon(-4% -20%, -4% -20%, -30% 120%, -4% 120%)} to{clip-path:polygon(-4% -20%, 134% -20%, 104% 120%, -4% 120%)}}
-.written.miss{--ink-color:var(--pen-wash)}
-.written.found{--ink-color:var(--hl-pink)}
+.written.miss{--ink-color:var(--hl-purple)} /* ran out: the word, given */
+.written.found{--ink-color:var(--hl-green)}
 .written.hl-swipe::before{left:-3px; right:-3px; top:18%; bottom:4%}
 .written.cut.hl-swipe::before{animation:sweep .55s var(--ease-out) .38s both}
 
@@ -38,7 +38,7 @@
 .guess{height:calc(var(--r) * 2)}
 .guess .line{display:flex; align-items:baseline; gap:8px; height:var(--r); position:relative; top:7px}
 .guess .w{font:600 17px/var(--r) var(--rounded)}
-.guess .w.hl-swipe::before{--ink-color:var(--hl-pink); left:-3px; right:-3px}
+.guess .w.hl-swipe::before{--ink-color:var(--hl-green); left:-3px; right:-3px}
 .guess s{font:600 15px/var(--r) var(--rounded); color:var(--ink2); text-decoration-color:var(--ink2)}
 .guess .score{margin-left:auto; font:500 21px/var(--r) var(--rounded); color:var(--ink2); font-variant-numeric:tabular-nums}
 .guess.best .score{font-weight:800; color:var(--ink)}
