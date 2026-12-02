@@ -58,16 +58,27 @@ export function makePuzzle(byTier, n) {
 
 // ---------- Haiklu ----------
 const SEASONS = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'];
-/// The bank index of day N's poem: the k-th day of a season reads that season's k-th poem.
+/// The first classic day (HaikuzyBank.classicsStart): from it on, every Sunday reads a classic.
+export const CLASSICS_START = 34;
+/// The bank index of day N's poem (HaikuzyBank.haiku): the k-th day of a season reads that
+/// season's k-th poem — of the classics on a classic Sunday, of our own on every other day.
 export function haikuIndex(bank, n) {
-  const [y, m, d] = EPOCH.haiklu, season = i => SEASONS[new Date(Date.UTC(y, m - 1, d + i)).getUTCMonth()];
-  const want = season(Math.max(1, n) - 1);
+  n = Math.max(1, n);
+  const [y, m, d] = EPOCH.haiklu, date = i => new Date(Date.UTC(y, m - 1, d + i - 1));
+  const season = i => SEASONS[date(i).getUTCMonth()];
+  const all = bank.map((h, i) => i), classics = all.filter(i => bank[i].author), ours = all.filter(i => !bank[i].author);
+  const classic = i => classics.length > 0 && i >= CLASSICS_START && date(i).getUTCDay() === 0;
+  const want = season(n), sunday = classic(n);
   let k = 0;
-  for (let i = 0; i < Math.max(1, n) - 1; i++) if (season(i) === want) k++;
-  let pool = bank.map((h, i) => i).filter(i => bank[i].season === want);
-  if (!pool.length) pool = bank.map((h, i) => i); // a season with no poems yet borrows the whole bank
+  for (let i = 1; i < n; i++) if (classic(i) === sunday && season(i) === want) k++;
+  const from = sunday ? classics : ours;
+  let pool = from.filter(i => bank[i].season === want);
+  if (!pool.length) pool = from; // a season with no poems yet borrows its whole bank
   return pool[k % pool.length];
 }
+
+/// What the blank shows (HaikuzyRules.clue): nothing, then its length, then its first letter too.
+export const haikuClue = (misses, answer) => misses >= 3 ? { letter: answer[0], length: answer.length } : misses >= 2 ? { length: answer.length } : null;
 
 /// Lowercase, first word only, letters only: "  Globe! " → "globe".
 export const clean = raw => (raw.trim().split(/\s+/)[0] || '').toLowerCase().replace(/[^a-z]/g, '');
@@ -131,3 +142,7 @@ export const haikuScore = (guess, answer, scores) => isAnswer(guess, answer) ? 1
 
 /// The word for a score, said as it lands (HaikuzyRules.warmth).
 export const warmth = s => s === 100 ? "That's the word" : s >= 90 ? 'So close' : s >= 70 ? 'Warm' : s >= 40 ? 'Lukewarm' : 'Cold';
+/// What's said as a guess lands (HaikuzyRules.said): the direction from the last guess, once there is one.
+export const said = (s, last) => last == null || s >= 90 ? warmth(s) : s > last ? 'Warmer' : s < last ? 'Colder' : 'No warmer';
+/// The scores as a row of bars, for sharing (HaikuzyRules.bars).
+export const bars = scores => scores.map(s => '▁▂▃▄▅▆▇█'[Math.min(7, Math.max(0, Math.floor(s * 8 / 100)))]).join('');

@@ -4,7 +4,7 @@
 //
 //   S=Wordsword/Games; B=$(mktemp -d)
 //   swiftc -O -parse-as-library Scripts/make-web-games.swift $S/WordWheelLevels.swift $S/WordWheelRules.swift \
-//     $S/Plexicon.swift $S/LinkingWordsPuzzles.swift $S/Haikuzy.swift -o $B/webgames
+//     $S/Plexicon.swift $S/LinkingWordsPuzzles.swift $S/Haikuzy.swift $S/WordWheelSave.swift -o $B/webgames
 //   cp $S/*.txt $B/ && $B/webgames && node Scripts/check-web-games.mjs
 //
 // The .txt lists sit next to the binary because that's where a command-line tool's Bundle.main
@@ -38,7 +38,12 @@ import Foundation
 
         // Haiklu: the poems in bank order, the word lists for typo fixes, and each poem's scores.
         let bank = HaikuzyBank.all
-        let poems = bank.map { ["season": $0.season.rawValue, "lines": $0.lines, "answer": $0.answer] as [String: Any] }
+        // A classic carries its poet; our own carry no author, which is how the browser tells the two banks apart.
+        let poems = bank.map { h -> [String: Any] in
+            var p: [String: Any] = ["season": h.season.rawValue, "lines": h.lines, "answer": h.answer]
+            if let a = h.author { p["author"] = a }
+            return p
+        }
         try write(String(data: JSONSerialization.data(withJSONObject: poems), encoding: .utf8)!, "haiklu-bank.json")
         try copy("haiku-words.txt")
         try copy("haiku-common.txt")

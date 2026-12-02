@@ -4,12 +4,15 @@
 //
 //   swiftc -O Scripts/make-haikuzy-near.swift -o /tmp/near && /tmp/near
 //
-// Each line:  answer near base: word word word …
+// Each line:  answer near base: word word word … | opposite opposite …
 //   near  — embedding distance from the answer to its 5th-nearest neighbour (scores ~95)
 //   base  — the median distance from the answer to 400 everyday words (scores 1)
 //   words — the haiku's own extras (`{word+a,b}`) first, then Datamuse "means like" (ml=), single words in haiku-words.txt only, minus forms of the
 //           answer, and past Datamuse's first 25 minus anything the embedding doesn't put clearly
 //           nearer than an everyday word — that drops stray senses (heron → "path", "daughter").
+//   opposites — Datamuse antonyms (rel_ant=) of the answer and of its five closest words
+// Datamuse's answers drift: a rerun reshuffles old lines a little. Keep the lines of days already
+// played as they were (git) and take only the new answers and the opposites from a fresh run.
 // Needs the network (Datamuse) and macOS (NaturalLanguage). Same inputs, same bytes out, as long
 // as Datamuse answers the same.
 import Foundation
@@ -25,7 +28,7 @@ let words = Set(lines("haiku-words.txt"))
 let common = lines("haiku-common.txt")
 /// (answer, topic, extras): `{cardinal:bird+bird,robin}` is the word "cardinal", looked up in the
 /// sense of a bird, with "bird" and "robin" counted as its closest words.
-let answers = lines("haikuzy.txt").compactMap { l -> (String, String?, [String])? in
+let answers = (lines("haikuzy.txt") + lines("haiku-classics.txt")).compactMap { l -> (String, String?, [String])? in
     guard !l.hasPrefix("#"), let o = l.firstIndex(of: "{"), let c = l.firstIndex(of: "}") else { return nil }
     let inside = l[l.index(after: o)..<c]
     let halves = inside.split(separator: "+", maxSplits: 1).map(String.init)
@@ -47,11 +50,26 @@ func sameWord(_ w: String, _ a: String) -> Bool {
     return a.hasSuffix("ed") && (w == String(a.dropLast()) || w == String(a.dropLast(2)))
 }
 
-func datamuse(_ w: String, topic: String?) -> [String] {
-    let url = URL(string: "https://api.datamuse.com/words?ml=\(w)&max=1000" + (topic.map { "&topics=\($0)" } ?? ""))!
-    let data = try! Data(contentsOf: url)
+func fetch(_ query: String) -> [String] {
+    let data = try! Data(contentsOf: URL(string: "https://api.datamuse.com/words?\(query)")!)
     let rows = try! JSONSerialization.jsonObject(with: data) as! [[String: Any]]
     return rows.compactMap { $0["word"] as? String }
+}
+func datamuse(_ w: String, topic: String?) -> [String] {
+    fetch("ml=\(w)&max=1000" + (topic.map { "&topics=\($0)" } ?? ""))
+}
+/// The answer's antonyms, and those of its five closest words ("hush" has none of its own, but
+/// "silence" has "noise"). The embedding puts opposites close together, so the app caps them.
+func opposites(_ a: String, near: [String]) -> [String] {
+    var out: [String] = [], taken = Set<String>()
+    for (i, w) in ([a] + near.prefix(5)).enumerated() {
+        for o in fetch("rel_ant=\(w)") where words.contains(o) && !sameWord(o, a) {
+            // A near word's antonym that is itself a near word stays a near word.
+            if i > 0, near.contains(o) { continue }
+            if taken.insert(o).inserted { out.append(o) }
+        }
+    }
+    return out
 }
 
 /// Fine to guess, never to reward with a high score just because a thesaurus links them.
@@ -75,7 +93,9 @@ for (a, topic, extras) in answers where seen.insert(a).inserted {
         if taken.insert(w).inserted { kept.append(w) }
         if kept.count == 300 { break }
     }
-    out.append("\(a) \(String(format: "%.4f", near)) \(String(format: "%.4f", base)): " + kept.joined(separator: " "))
+    let ants = opposites(a, near: kept)
+    out.append("\(a) \(String(format: "%.4f", near)) \(String(format: "%.4f", base)): " + kept.joined(separator: " ")
+               + (ants.isEmpty ? "" : " | " + ants.joined(separator: " ")))
     print(a, kept.count, kept.prefix(12).joined(separator: " "))
 }
 try! (out.joined(separator: "\n") + "\n").write(to: games.appendingPathComponent("haikuzy-near.txt"), atomically: true, encoding: .utf8)

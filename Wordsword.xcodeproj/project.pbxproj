@@ -22,6 +22,7 @@
 		32912BDAF1D14119FCA29518 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1914F53D59FF806EE866CFCB /* HomeView.swift */; };
 		32ACD1782D0D2480AE3046C5 /* wheel-common.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2C0426EA64312A40D45FAB7C /* wheel-common.txt */; };
 		36566C3E6A22684F18EA4960 /* WordswordApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79AC5FF4B3F440C2C8754B78 /* WordswordApp.swift */; };
+		3808BDB30E25BEBC2658913F /* haiku-classics.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2F180255DBCA559FDA85EDFA /* haiku-classics.txt */; };
 		3C1531916BEE66DEAD934034 /* WordOfTheDaySchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F4811194CFD92798A57C632 /* WordOfTheDaySchedule.swift */; };
 		3E435B9A6C1B8C4397E9F8EC /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E82EFBEEA036E82CC334B8B8 /* OnboardingView.swift */; };
 		4647CCCBACA4F4883CD2032A /* LinkingWordsSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = D95D046A7CAFD1967306CDE3 /* LinkingWordsSave.swift */; };
@@ -108,6 +109,7 @@
 		1CA63A263DD2CD3809173EBB /* Pronounce.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pronounce.swift; sourceTree = "<group>"; };
 		28187C60638F1D6703C0A3C5 /* Simplifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Simplifier.swift; sourceTree = "<group>"; };
 		2C0426EA64312A40D45FAB7C /* wheel-common.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "wheel-common.txt"; sourceTree = "<group>"; };
+		2F180255DBCA559FDA85EDFA /* haiku-classics.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "haiku-classics.txt"; sourceTree = "<group>"; };
 		3C5D14C2424FA7BEB7644E59 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		44C38DA9F8FA3A1838A7E025 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		48349D73C8FDF7546C028DAC /* WordWheelRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordWheelRules.swift; sourceTree = "<group>"; };
@@ -206,6 +208,7 @@
 			children = (
 				1AA6CE4C437C4034FD7165C0 /* BoardView.swift */,
 				7C05C7EA87D402DE6CF59C27 /* GamesHubView.swift */,
+				2F180255DBCA559FDA85EDFA /* haiku-classics.txt */,
 				03CEB5A44F110EC5C62B9D82 /* haiku-common.txt */,
 				F3B8C5D4EA0A1CDDDBCD4E41 /* haiku-words.txt */,
 				66AA299C393F242A71327A01 /* haikuzy-hints.txt */,
@@ -373,6 +376,7 @@
 			files = (
 				B3E6F62001F8B99E8F57DAAD /* Assets.xcassets in Resources */,
 				9EA392B633DE8F8F18ECBD05 /* PrivacyInfo.xcprivacy in Resources */,
+				3808BDB30E25BEBC2658913F /* haiku-classics.txt in Resources */,
 				D1AEA0DEFACD52B38D9993FF /* haiku-common.txt in Resources */,
 				7D7F3EB2CE417723734CEF3E /* haiku-words.txt in Resources */,
 				99E43B9295C342203A16C021 /* haikuzy-hints.txt in Resources */,

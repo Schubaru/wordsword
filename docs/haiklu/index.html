@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Haiklu · wordsword</title>
-<meta name="description" content="A new haiku every day with one word missing. Four guesses, each scored 1 to 100 for how close it comes.">
+<meta name="description" content="A new haiku every day with one word missing. Five guesses, each scored 1 to 100 for how close it comes.">
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B0D12" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="Haiklu">
@@ -22,6 +22,10 @@
 .blank{display:inline-block; width:76px; height:1em; vertical-align:baseline; position:relative}
 .blank svg{position:absolute; left:0; right:0; bottom:-3px; width:100%; height:6px; overflow:visible}
 .blank path{fill:none; stroke:var(--pen); stroke-width:2; stroke-linecap:round}
+.clue{white-space:nowrap}
+.clue i{display:inline-block; width:11px; margin-left:5px; border-bottom:2px solid var(--pen); border-radius:1px}
+.clue i:first-child{margin-left:0}
+.credit{font:600 13px/var(--r) var(--rounded); color:var(--ink2); text-align:right; letter-spacing:0}
 .written{white-space:nowrap}
 .written.cut{animation:cut .55s var(--ease-out) both}
 @keyframes cut{from{clip-path:polygon(-4% -20%, -4% -20%, -30% 120%, -4% 120%)} to{clip-path:polygon(-4% -20%, 134% -20%, 104% 120%, -4% 120%)}}
@@ -125,11 +129,10 @@
 <dialog class="sheet rules" id="rules" aria-labelledby="rules-title">
   <button class="icon close" type="button" data-close aria-label="Done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <h2 id="rules-title">How to play</h2>
-  <p>One word is missing from today's haiku. Guess it in four tries.</p>
-  <p>Every guess scores 1 to 100 for how close it is in meaning. The word itself scores 100.</p>
+  <p>One word is missing from today's haiku. Guess it in five tries.</p>
+  <p>Every guess scores 1 to 100 for how close it is in meaning. Miss twice and the blank shows how long the word is; miss again and you get its first letter.</p>
   <p>Solve it in fewer guesses for a higher total.</p>
-  <p>Only real words count, and a typo gets fixed for you.</p>
-  <p>A new haiku every midnight.</p>
+  <p>A new haiku every midnight. Sundays are for the classics: Bashō, Issa and friends. The rest are ours, and don't always count 5-7-5.</p>
 </dialog>
 
 <script type="module" src="../play/haiklu.js"></script>

@@ -1,0 +1,40 @@
+# Haiklu's classic days: real haiku by poets long in the public domain, read on Sundays from
+# Dec 13 2026 (`HaikuzyBank.classicsStart`). Read by `HaikuzyBank`.
+#
+#   season | Poet, year | line one / line two / line three
+#
+# The English is a new translation made for wordsword on 2026-12-02 — published translations
+# (Blyth, Hass, Hamill, Ueda…) are still in copyright, so none is used or leaned on. Above each
+# poem is the Japanese it was made from. BEFORE RELEASE: check every original and every year
+# against a printed source; they were written down from memory, and a year is given only where
+# it's well attested.
+#
+# Same rules as haikuzy.txt (one {word}, no other word giving it away, a haikuzy-near.txt line
+# and a haikuzy-hints.txt line). The hidden words are plainer than in our own poems: Sunday is
+# the easy day. The k-th classic day of a season reads that season's k-th poem, so APPEND only.
+
+# ---- winter: the Sundays from Dec 13 through Feb 28 ----
+# 初しぐれ猿も小蓑をほしげ也 — hatsu shigure / saru mo komino o / hoshige nari
+winter | Bashō, 1689 | first winter rain — / even the {monkey} seems to want / a little straw coat
+# 宿かせと刀投げ出す雪吹哉 — yado kase to / katana nagedasu / fubuki kana
+winter | Buson | shelter, he shouts — / and throws down his {sword} / out of the blizzard
+# ともかくもあなた任せのとしの暮 — tomokaku mo / anata makase no / toshi no kure
+winter | Issa, 1819 | come what may / I leave it all to you — / the year's {end:finish}
+# 目出度さもちう位なりおらが春 — medetasa mo / chū kurai nari / oraga haru
+winter | Issa, 1819 | my new year's joy / comes to about {average:ordinary} — / this spring of mine
+# これがまあつひの栖か雪五尺 — kore ga maa / tsui no sumika ka / yuki go shaku
+winter | Issa, 1812 | so this is it, / the last place I will live — / five feet of {snow}
+# いざ行かむ雪見にころぶ所まで — iza yukamu / yukimi ni korobu / tokoro made
+winter | Bashō, 1687 | well then, let's go / snow-viewing — as far as / the place where we {tumble:fall}
+# いくたびも雪の深さを尋ねけり — ikutabi mo / yuki no fukasa o / tazunekeri
+winter | Shiki, 1896 | again and again / I ask how {deep} / the snow is now
+# 冬の日や馬上に氷る影法師 — fuyu no hi ya / bajō ni kōru / kagebōshi
+winter | Bashō, 1687 | winter sun — / frozen on horseback, / my own {shadow}
+# 斧入れて香におどろくや冬木立 — ono irete / ka ni odoroku ya / fuyu kodachi
+winter | Buson | the axe goes in — / startled by the {scent:smell} / of the winter trees
+# 寒けれど二人寝る夜ぞ頼もしき — samukeredo / futari neru yo zo / tanomoshiki
+winter | Bashō, 1687 | cold, yes — / but two of us sleeping here tonight: / what a {comfort}
+# 海暮れて鴨の声ほのかに白し — umi kurete / kamo no koe / honoka ni shiroshi
+winter | Bashō, 1684 | the sea goes dark — / a wild {duck:bird} calling, / faintly white
+# 梅一輪一輪ほどの暖かさ — ume ichirin / ichirin hodo no / atatakasa
+winter | Ransetsu | one plum blossom — / and one blossom's worth / of {warmth}

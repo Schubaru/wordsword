@@ -1,8 +1,8 @@
 // Haiklu on the web: Haikuzy.swift's game, today's haiku and the app's own scores for it.
-import { haikuIndex, clean, resolve, sameWord, parseScores, haikuScore, warmth } from './logic.js';
+import { haikuIndex, haikuClue, clean, resolve, sameWord, parseScores, haikuScore, said, bars } from './logic.js';
 import { $, wait, reduced, text, data, today, store, caption, sheet, rules, shareButton, countdown, onNewDay, shake, esc } from './play.js';
 
-const MAX = 4;
+const MAX = 5;
 const N = today('haiklu');
 const st = store('haiklu', () => ({ number: 0, guesses: [], lastSolved: 0, rulesSeen: false }));
 const save = st.load();
@@ -36,15 +36,24 @@ const cap = caption($('#caption'), () => {
 
 // ---------- The poem ----------
 const BLANK = '<span class="blank" role="img" aria-label="blank"><svg viewBox="0 0 76 6" preserveAspectRatio="none" aria-hidden="true"><path d="M1 3.6Q20 2.2 38 3.2T75 2.6"/></svg></span>';
+// Two misses turn the line into a dash per letter; a third writes the first letter.
+function blank() {
+  const clue = finished() ? null : haikuClue(save.guesses.length, answer);
+  if (!clue) return BLANK;
+  const label = `blank, ${clue.length} letters` + (clue.letter ? `, starting with ${clue.letter}` : '');
+  return `<span class="clue" role="img" aria-label="${label}">${clue.letter ? esc(clue.letter) : ''}` +
+    '<i></i>'.repeat(clue.length - (clue.letter ? 1 : 0)) + '</span>';
+}
+const credit = `<p class="credit">${esc(haiku.author || 'a wordsword original')}</p>`;
 function poem(reveal, animate) {
   return haiku.lines.map(line => {
     const [before, after] = line.split('{}').map(esc);
     if (after === undefined) return `<p>${before}</p>`;
     const word = reveal
       ? `<span class="written hl-swipe ${reveal} ${animate ? 'cut' : ''}">${esc(answer)}</span>`
-      : BLANK;
+      : blank();
     return `<p>${before}${word}${after}</p>`;
-  }).join('');
+  }).join('') + credit;
 }
 
 // ---------- Drawing ----------
@@ -104,12 +113,13 @@ $('#choices').addEventListener('click', e => {
 async function commit(word, typed) {
   if (save.guesses.some(g => sameWord(g.word, word))) { cap.show('Already guessed'); shake($('#field')); return; }
   const score = haikuScore(word, answer, scores);
+  const last = save.guesses.at(-1)?.score;
   save.guesses.push({ word, typed: typed || undefined, score });
   persist();
   input.value = ''; go.hidden = true;
   fresh = save.guesses.length - 1;
   render();
-  cap.show(warmth(score), 2600);
+  cap.show(said(score, last), 2600);
   if (score === 100) return finish(true);
   if (save.guesses.length >= MAX) return finish(false);
   input.focus();
@@ -131,7 +141,7 @@ async function finish(won) {
 // ---------- Results ----------
 const resultsSheet = sheet($('#results'));
 function verdict() {
-  if (phase === 'won') return ['First guess', 'Sharp', 'Nicely done', 'Last guess'][save.guesses.length - 1];
+  if (phase === 'won') return ['First guess', 'Sharp', 'Nicely done', 'Got there', 'Last guess'][save.guesses.length - 1];
   const b = best()?.score || 0;
   return b >= 90 ? 'So close' : b >= 70 ? 'Warm' : 'Not today';
 }
@@ -148,7 +158,7 @@ $('#see-results').addEventListener('click', openResults);
 // The scores only: the word stays a secret for whoever you send it to. A page that names a
 // `data-share-url` on <body> (the standalone Haiklu site) adds that link on its own line.
 const shareUrl = document.body.dataset.shareUrl;
-shareButton($('#share'), () => `Haiklu #${N} · ${total()}\n` + save.guesses.map(g => g.score).join(' · ') + (shareUrl ? `\n${shareUrl}` : ''));
+shareButton($('#share'), () => `Haiklu #${N} · ${total()}\n` + bars(save.guesses.map(g => g.score)) + (shareUrl ? `\n${shareUrl}` : ''));
 countdown($('#countdown'), 'haiku');
 
 // ---------- Today ----------

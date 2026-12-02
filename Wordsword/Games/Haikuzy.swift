@@ -25,6 +25,11 @@ struct Haiku: Equatable, Sendable {
     let season: Season
     let lines: [String]
     let answer: String
+    /// Who wrote it, for a classic ("Bashō, 1689"); nil for one of wordsword's own.
+    var author: String? = nil
+
+    /// The line under the poem: the poet, or that it's one of ours.
+    var credit: String { author ?? "a wordsword original" }
 
     /// The lines as words, the hidden one as `{}` — or written in, once the day is done.
     func lines(filled: Bool) -> [String] {
@@ -39,30 +44,44 @@ enum HaikuzyBank {
     /// Haikuzy #1 is the day it shipped.
     nonisolated static let epoch = DateComponents(year: 2026, month: 11, day: 10)
 
-    nonisolated static let all: [Haiku] = {
-        guard let url = Bundle.main.url(forResource: "haikuzy", withExtension: "txt"),
+    private nonisolated static func read(_ name: String) -> [Haiku] {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "txt"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return parse(text)
-    }()
+    }
 
-    nonisolated static let bySeason: [Haiku.Season: [Haiku]] = Swift.Dictionary(grouping: all, by: \.season)
+    /// wordsword's own poems (`haikuzy.txt`), and the classics in fresh translation
+    /// (`haiku-classics.txt`). `all` is the originals then the classics; the web's bank is in
+    /// that order too.
+    nonisolated static let originals = read("haikuzy")
+    nonisolated static let classics = read("haiku-classics")
+    nonisolated static let all = originals + classics
 
-    /// `season | line / line / line`, the hidden word in braces. `{word:topic+extra,extra}` is
-    /// allowed; the topic and extras are only for the related-words script.
+    nonisolated static let bySeason: [Haiku.Season: [Haiku]] = Swift.Dictionary(grouping: originals, by: \.season)
+    nonisolated static let classicsBySeason: [Haiku.Season: [Haiku]] = Swift.Dictionary(grouping: classics, by: \.season)
+
+    /// The first classic day: Sunday, Dec 13 2026. From here on every Sunday reads a classic and
+    /// the originals count only the other six days. Days before it keep the rule they were played
+    /// under. Move it only forward, and only to a Sunday nobody has played yet.
+    nonisolated static let classicsStart = 34
+
+    /// `season | line / line / line`, the hidden word in braces; a classic names its poet in the
+    /// middle: `season | Bashō, 1689 | line / line / line`. `{word:topic+extra,extra}` is allowed;
+    /// the topic and extras are only for the related-words script.
     nonisolated static func parse(_ text: String) -> [Haiku] {
         text.split(separator: "\n").compactMap { raw in
             let l = raw.trimmingCharacters(in: .whitespaces)
             guard !l.isEmpty, !l.hasPrefix("#") else { return nil }
-            let parts = l.split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count == 2, let season = Haiku.Season(rawValue: parts[0]) else { return nil }
+            let parts = l.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2 || parts.count == 3, let season = Haiku.Season(rawValue: parts[0]) else { return nil }
             var answer: String?
-            let lines = parts[1].components(separatedBy: " / ").map { line -> String in
+            let lines = parts[parts.count - 1].components(separatedBy: " / ").map { line -> String in
                 guard let o = line.firstIndex(of: "{"), let c = line.firstIndex(of: "}"), o < c else { return line }
                 answer = String(line[line.index(after: o)..<c].prefix { $0.isLetter })
                 return line.replacingCharacters(in: o...c, with: Haiku.blank)
             }
             guard let answer, lines.count == 3 else { return nil }
-            return Haiku(season: season, lines: lines, answer: answer)
+            return Haiku(season: season, lines: lines, answer: answer, author: parts.count == 3 ? parts[1] : nil)
         }
     }
 
@@ -74,17 +93,24 @@ enum HaikuzyBank {
 
     nonisolated static func haiku(number n: Int, calendar: Calendar = .current) -> Haiku? {
         guard let start = calendar.date(from: epoch) else { return all.first }
-        let day = calendar.date(byAdding: .day, value: max(1, n) - 1, to: start) ?? start
-        let season = Haiku.Season.of(day, calendar: calendar)
-        // How many days of this season came before this one: the k-th day reads the k-th poem.
-        var k = 0
-        for i in 0..<(max(1, n) - 1) {
-            if let d = calendar.date(byAdding: .day, value: i, to: start), Haiku.Season.of(d, calendar: calendar) == season { k += 1 }
+        let n = max(1, n)
+        func date(_ i: Int) -> Date { calendar.date(byAdding: .day, value: i - 1, to: start) ?? start }
+        func classic(_ i: Int) -> Bool {
+            !classics.isEmpty && i >= classicsStart && calendar.component(.weekday, from: date(i)) == 1
         }
-        // ponytail: a season with no poems yet borrows the whole bank; write that season before it comes round.
-        let pool = bySeason[season].flatMap { $0.isEmpty ? nil : $0 } ?? all
+        let season = Haiku.Season.of(date(n), calendar: calendar)
+        let sunday = classic(n)
+        // How many days of this season and this bank came before this one: the k-th reads the k-th poem.
+        var k = 0
+        for i in 1..<n where classic(i) == sunday && Haiku.Season.of(date(i), calendar: calendar) == season { k += 1 }
+        // ponytail: a season with no poems yet borrows its whole bank; write that season before it comes round.
+        func pick(_ season: [Haiku]?, _ bank: [Haiku]) -> [Haiku] { season.flatMap { $0.isEmpty ? nil : $0 } ?? bank }
+        let pool = sunday ? pick(classicsBySeason[season], classics) : pick(bySeason[season], originals)
         return pool.isEmpty ? nil : pool[k % pool.count]
     }
+
+    /// Is day N a classic day?
+    nonisolated static func isClassic(number n: Int) -> Bool { haiku(number: n)?.author != nil }
 
     #if DEBUG
     nonisolated static func selfCheck() {
@@ -107,6 +133,13 @@ enum HaikuzyBank {
         // the year land on their own poems.
         assert(haiku(number: 1)?.answer == "ember")
         assert(haiku(number: 22)?.season == .winter && haiku(number: 22) == bySeason[.winter]?.first, "Dec 1 isn't winter's first")
+        // Classic Sundays start on #34 (Dec 13); nothing before it moved.
+        assert(haiku(number: 33)?.answer == "quilt", "Dec 12 is \(haiku(number: 33)?.answer ?? "-")")
+        assert(haiku(number: 34)?.author != nil && haiku(number: 35)?.author == nil, "Dec 13 isn't a classic day")
+        assert(haiku(number: 41)?.author != nil && haiku(number: 41) != haiku(number: 34), "the second Sunday repeats the first")
+        assert(classics.allSatisfy { $0.author?.isEmpty == false } && originals.allSatisfy { $0.author == nil })
+        // No poem twice before winter is out (Feb 28 is #111).
+        assert(Set((22...111).compactMap { haiku(number: $0)?.answer }).count == 90, "winter repeats a poem")
         assert(haiku(number: 42)?.answer == "solstice", "Dec 21 is \(haiku(number: 42)?.answer ?? "-")")
         assert(haiku(number: 52)?.answer == "confetti" && haiku(number: 53)?.answer == "calendar", "the year doesn't turn on its poems")
         let cal = Calendar.current
@@ -242,6 +275,9 @@ enum HaikuzyScore {
         let near: Double
         let base: Double
         let rank: [String: Int]
+        /// Words that mean the opposite. The embedding puts them close ("noise" by "hush"), so
+        /// they're capped and called what they are.
+        var opposites: Set<String> = []
     }
 
     nonisolated static let table: [String: Near] = {
@@ -252,11 +288,14 @@ enum HaikuzyScore {
             let halves = line.split(separator: ":", maxSplits: 1)
             let head = halves[0].split(separator: " ")
             guard head.count == 3, let near = Double(head[1]), let base = Double(head[2]) else { continue }
+            // `words | opposites`
+            let lists = halves.count > 1 ? halves[1].split(separator: "|", omittingEmptySubsequences: false) : []
             var rank: [String: Int] = [:]
-            if halves.count > 1 {
-                for (i, w) in halves[1].split(separator: " ").enumerated() { rank[String(w)] = i + 1 }
+            if let first = lists.first {
+                for (i, w) in first.split(separator: " ").enumerated() { rank[String(w)] = i + 1 }
             }
-            out[String(head[0])] = Near(near: near, base: base, rank: rank)
+            let opposites = lists.count > 1 ? Set(lists[1].split(separator: " ").map(String.init)) : []
+            out[String(head[0])] = Near(near: near, base: base, rank: rank, opposites: opposites)
         }
         return out
     }()
@@ -280,6 +319,13 @@ enum HaikuzyScore {
         return answer.hasSuffix("ed") && (guess == String(answer.dropLast()) || guess == String(answer.dropLast(2)))
     }
 
+    /// Does the guess mean the opposite of the answer?
+    nonisolated static func isOpposite(_ guess: String, _ answer: String) -> Bool {
+        guard let o = table[answer]?.opposites else { return false }
+        // ponytail: a shared stem counts ("noise" for the listed "noisy"); a real stemmer if it misfires.
+        return o.contains(guess) || o.contains { $0.commonPrefix(with: guess).count >= max(4, min($0.count, guess.count) - 2) }
+    }
+
     nonisolated static func score(_ guess: String, answer: String) -> Int {
         if isAnswer(guess, answer) { return 100 }
         var best = 1.0
@@ -292,6 +338,7 @@ enum HaikuzyScore {
                 best = max(best, HaikuzyRules.company(distance: d, near: n.near, base: n.base))
             }
         }
+        if isOpposite(guess, answer) { best = min(best, HaikuzyRules.oppositeCap) }
         return min(99, max(1, Int(best.rounded())))
     }
 
@@ -304,12 +351,21 @@ enum HaikuzyScore {
         assert(score("fire", answer: "ember") >= 80, "fire → \(score("fire", answer: "ember"))")
         assert(score("quiet", answer: "hush") >= 80, "quiet → \(score("quiet", answer: "hush"))")
         assert(score("banana", answer: "ember") < 30, "banana → \(score("banana", answer: "ember"))")
+        assert(score("noise", answer: "hush") <= 40 && isOpposite("noise", "hush"), "noise → \(score("noise", answer: "hush"))")
         assert(score("egret", answer: "heron") > score("car", answer: "heron"))
         assert((1...99).contains(score("qzx", answer: "ember")))
         // Totals: a solve's unused guesses count 100, so faster always beats slower.
         let g = { (s: [Int]) in HaikuzySave(guesses: s.map { .init(word: "\($0)", score: $0) }).total }
-        assert(g([100]) == 400 && g([62, 88, 100]) == 350 && g([40, 71, 90, 93]) == 294)
+        assert(g([100]) == 500 && g([62, 88, 100]) == 450 && g([40, 71, 90, 93]) == 294)
+        assert(HaikuzyRules.clue(misses: 1, answer: "hush") == .line && HaikuzyRules.clue(misses: 2, answer: "hush") == .length(4))
+        assert(HaikuzyRules.clue(misses: 3, answer: "hush") == .letter("h", 4))
+        assert(HaikuzyRules.said(88, after: 61) == "Warmer" && HaikuzyRules.said(40, after: 61) == "Colder" && HaikuzyRules.said(93, after: 95) == "So close")
+        assert(HaikuzyRules.bars([1, 50, 100]) == "▁▅█")
         assert(g([99, 100]) > g([99, 99, 100]))
+        var played = HaikuzySave()
+        played.totals = [3: 300, 5: 400, 6: 500]; played.solvedIn = [5: 2, 6: 1]
+        assert(played.record(today: 7) == .init(played: 3, average: 400, best: 500, run: 2, solvedIn: [1, 1, 0, 0, 0]))
+        assert(played.record(today: 9).run == 0 && HaikuzySave().record(today: 9) == .init())
     }
     #endif
 }
@@ -367,7 +423,32 @@ enum HaikuzyHints {
 
 /// Haikuzy's numbers, in one place so the feel can be tuned without touching the game.
 enum HaikuzyRules {
-    static let maxGuesses = 4
+    static let maxGuesses = 5
+    /// An opposite never scores above this, however near the embedding puts it.
+    static let oppositeCap = 40.0
+
+    /// What the blank shows: a plain line; after two misses a dash per letter; after three, the
+    /// first letter too.
+    enum Clue: Equatable { case line, length(Int), letter(Character, Int) }
+
+    nonisolated static func clue(misses: Int, answer: String) -> Clue {
+        guard let first = answer.first else { return .line }
+        return misses >= 3 ? .letter(first, answer.count) : misses >= 2 ? .length(answer.count) : .line
+    }
+
+    /// What's said as a guess lands: the direction from the last guess once there is one, since
+    /// "warmer" steers and "lukewarm" twice doesn't.
+    static func said(_ score: Int, after last: Int?, opposite: Bool = false) -> String {
+        if opposite { return "That's the opposite" }
+        guard let last, score < 90 else { return warmth(score) }
+        return score > last ? "Warmer" : score < last ? "Colder" : "No warmer"
+    }
+
+    /// The scores as a row of bars, for sharing: ▂▅▇█.
+    nonisolated static func bars(_ scores: [Int]) -> String {
+        let steps = Array("▁▂▃▄▅▆▇█")
+        return String(scores.map { steps[min(7, max(0, $0 * 8 / 100))] })
+    }
     /// Coins for each hint, in the order they come: part of speech, a near word, a rhyme.
     static let hintPrices = [100, 200, 350]
 
@@ -420,12 +501,37 @@ struct HaikuzySave: Codable {
     var nearShown: String?
     /// The last day whose total was paid into the wallet: each day pays once.
     var paid: Int?
+    /// How many guesses each solved day took, by day number, for the record. Days solved before
+    /// this existed aren't in it.
+    var solvedIn: [Int: Int]?
 
     var best: Guess? { guesses.max { $0.score < $1.score } }
     /// Guesses a solve didn't need. Each counts 100, so the quickest solve has the highest total.
     var unused: Int { guesses.contains { $0.score == 100 } ? HaikuzyRules.maxGuesses - guesses.count : 0 }
     /// The day's total (400 at most): every guess's score plus 100 per unused guess.
     var total: Int { guesses.reduce(0) { $0 + $1.score } + unused * 100 }
+
+    /// The days so far, for the record sheet. Totals from before five guesses topped out at 400
+    /// and are counted as they were.
+    struct Record: Equatable {
+        var played = 0, average = 0, best = 0
+        /// Finished days in a row, up to today or yesterday; 0 once a day has been missed.
+        var run = 0
+        /// How many days were solved in 1, 2, … guesses.
+        var solvedIn = [Int](repeating: 0, count: HaikuzyRules.maxGuesses)
+    }
+
+    func record(today: Int = HaikuzyBank.number()) -> Record {
+        var r = Record()
+        let t = totals ?? [:]
+        r.played = t.count
+        r.best = t.values.max() ?? 0
+        r.average = t.isEmpty ? 0 : Int((Double(t.values.reduce(0, +)) / Double(t.count)).rounded())
+        var day = t[today] != nil ? today : today - 1
+        while t[day] != nil { r.run += 1; day -= 1 }
+        for n in (solvedIn ?? [:]).values where (1...HaikuzyRules.maxGuesses).contains(n) { r.solvedIn[n - 1] += 1 }
+        return r
+    }
 
     private static let key = "haikuzy"
 
@@ -478,6 +584,7 @@ struct HaikuzySave: Codable {
             case 1: return "First guess"
             case 2: return "Sharp"
             case 3: return "Nicely done"
+            case 4: return "Got there"
             default: return "Last guess"
             }
         }
@@ -491,8 +598,17 @@ struct HaikuzySave: Codable {
     /// The scores only — the word stays a secret for whoever you send it to.
     var shareText: String {
         let h = hintsUsed == 0 ? "" : " · \(hintsUsed) hint\(hintsUsed == 1 ? "" : "s")"
-        return "Haiklu #\(number) · \(save.total)\(h)\n" + guesses.map { "\($0.score)" }.joined(separator: " · ")
+        return "Haiklu #\(number) · \(save.total)\(h)\n" + HaikuzyRules.bars(guesses.map(\.score))
     }
+
+    /// What the blank gives away so far: nothing, then its length, then its first letter.
+    var clue: HaikuzyRules.Clue {
+        guard let answer, phase == .playing else { return .line }
+        return HaikuzyRules.clue(misses: guesses.count, answer: answer)
+    }
+
+    /// The nearest miss, for a day that wasn't solved.
+    var closest: HaikuzySave.Guess? { phase == .lost ? save.best : nil }
 
     // MARK: Loading
     func load() async {
@@ -591,9 +707,10 @@ struct HaikuzySave: Codable {
         let score = await Task.detached(priority: .userInitiated) { HaikuzyScore.score(word, answer: answer) }.value
         busy = false
         let wasBest = save.best?.score ?? 0
+        let last = guesses.last?.score
         save.guesses.append(.init(word: word, typed: typed, score: score))
         save.store()
-        show(HaikuzyRules.warmth(score))
+        show(HaikuzyRules.said(score, after: last, opposite: HaikuzyScore.isOpposite(word, answer)))
         if score == 100 {
             record(answer, won: true); justFinished = true; phase = .won; emit(.won)
         } else {
@@ -604,7 +721,10 @@ struct HaikuzySave: Codable {
 
     /// A finished day: the word goes into Words found, and a solve is remembered for the Home card.
     private func record(_ answer: String, won: Bool) {
-        if won { save.lastSolved = save.number }
+        if won {
+            save.lastSolved = save.number
+            save.solvedIn = (save.solvedIn ?? [:]).merging([save.number: save.guesses.count]) { $1 }
+        }
         save.totals = (save.totals ?? [:]).merging([save.number: save.total]) { $1 }
         // The day's total turns into coins, once, win or lose.
         if save.paid != save.number {

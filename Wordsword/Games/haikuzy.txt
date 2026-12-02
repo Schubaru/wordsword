@@ -44,7 +44,9 @@ autumn | November {drizzle} — / the porch pumpkin / caving in
 autumn | a candle's {flicker} / on the dark windowpane — / the year grows thin
 autumn | the long table / laid with the {harvest} — / rain on the roof
 
-# ---- winter: Dec 1 through Jan 8 (the solstice is Dec 21, the year turns on the 31st) ----
+# ---- winter: Dec 1 through Feb 28. From Dec 13 every Sunday is a classic (haiku-classics.txt), so
+# these run on the other six days: solstice lands on Dec 21, confetti on the 31st, calendar on Jan 1.
+# `HaikuzyBank.selfCheck()` holds those three to their dates. ----
 winter | first light — / each blade of grass / {sheathed} in ice
 winter | between gusts / a {lull} — the chickadee / finds its voice
 winter | a snow {drift:snow} / up to the mailbox — / no letters today
@@ -63,8 +65,6 @@ winter | {lamplight} / on the snow outside — / the house breathing
 winter | the dog refuses / to go out — / {sleet} on the steps
 winter | the only color — / an {evergreen} / on the white hill
 winter | a fox's {tracks:footprints} / stitched across the field — / then nothing
-winter | a {wren} / under the porch eave — / the storm passes
-winter | a {glaze:ice} of ice / on every branch — / the street lamp hums
 winter | {solstice} night — / the candle outlasts / the conversation
 winter | {chimney} smoke / leaning east — / the long night begins
 winter | morning — / I carry the {cinders} out / to the snow
@@ -74,9 +74,11 @@ winter | a {flurry} / on my sleeve — / gone before I look
 winter | the scrape / of a neighbor's {shovel} — / dawn in the dark
 winter | bare birch — / the branches {quiver:tremble} / under the crows
 winter | a {lullaby} / through the thin wall — / snow keeps falling
-winter | the power out — / we trim the {wick:candle} / and talk
 winter | the year's last night — / {confetti} in the gutter / freezing
 winter | new year's morning — / a fresh {calendar} / on the old nail
+winter | a {wren} / under the porch eave — / the storm passes
+winter | a {glaze:ice} of ice / on every branch — / the street lamp hums
+winter | the power out — / we trim the {wick:candle} / and talk
 winter | a {bough} lets go / of its snow — / the jay screams
 winter | winter noon — / the {pallor} of the sun / through cloud
 winter | evening snow — / the {steeple} bell / softened
@@ -84,3 +86,43 @@ winter | a skater's {blade:skate} / writing on the river — / the sun goes down
 winter | a rabbit's {burrow} / roofed with snow — / the field asleep
 winter | under the snow / the garden's long {slumber} — / seed catalogs come
 winter | a deer's {silhouette} / at the edge of the pines — / the snow goes blue
+# ---- written 2026-12-02 for Alex's review: Jan 14 through Feb 27 ----
+winter | the {radiator} / knocks twice — / nobody at the door
+winter | thin ice — / a {pebble} skips / all the way across
+winter | snowed in — / the {almanac} / open to July
+winter | wool socks / on the {mantel} — / the fire talks to itself
+winter | a crow / on the {scarecrow}'s shoulder — / snow on both
+winter | blue dusk — / the {plow:snowplow} goes by / throwing sparks
+winter | my {thumb} / melts a hole in the frost — / the street looks back
+winter | long night — / the {marmalade} jar / catches the lamp
+winter | {static:electricity} / in the wool blanket — / small lightning
+winter | grandfather's {flannel} / still on its nail — / the woodshed door
+winter | snow light — / the {loaf:bread} cooling / on the sill
+winter | a {draft:breeze} / under the door — / the candle leans
+winter | no moon — / the {creak} of the pines / carrying snow
+winter | the lake booms — / an ice {fisherman} / looks up from his line
+winter | old {ledger} — / the pressed leaf inside / still red
+winter | February — / on the {pantry} shelf / one jar of peaches
+winter | the {groundhog} / stays in — / so do we
+winter | sun on snow — / every {sparrow} / in the hedge at once
+winter | the {thaw} begins / in the gutter — / one drop, then another
+winter | wet {slush} / at the crosswalk — / everyone's long step
+winter | night train — / its {whistle} carries / farther in the cold
+winter | sick day — / the {broth} goes down / a spoon at a time
+winter | clear night — / the {constellation} / I can never name
+winter | empty feeder — / a {squirrel} / reads it twice
+winter | she knits — / the {yarn} unrolls / across the cat
+winter | pulled from the pond — / the {reeds:plants} / stiff with ice
+winter | a paper {heart} / in the bus window — / the route goes on
+winter | the day after — / the {roses:flowers} / half price
+winter | longer light — / the {eaves:roof} / begin to drip
+winter | mud season early — / one {boot} / stays behind
+winter | under the ice / the creek's {murmur} — / first open water
+winter | {maple:tree} buckets / ticking on the trunks — / the sap run
+winter | steam — / the sugar {shack} / the only cloud
+winter | a {snowdrop} / through the old leaves — / I almost step on it
+winter | the {crocus} / comes up through snow — / wrong and right
+winter | geese again — / their {wedge} / pointing home
+winter | the snowman / down to his {scarf} — / a warm wind
+winter | open window — / the {curtain} / remembers how to move
+winter | last of the snow — / a gray {crust} / under the pines
