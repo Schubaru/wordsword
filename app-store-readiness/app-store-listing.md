@@ -212,8 +212,15 @@ Haiklu, the daily haiku with one word missing, got friendlier.
 • Sundays are for the classics: Bashō, Buson, Issa and Shiki, in new translations. Every poem is signed.
 • A quiet record of your days: played, average, best. No streak to lose.
 • New winter haiku through the end of February.
+
+Around the rest of the app:
+
+• Stuck for an example? "Use it in a sentence" now always has one, even on phones without Apple's on-device model.
+• Say a word: tap the mic and the search bar steps aside so you can just talk. Tap anywhere when you're done.
+• Flick the keyboard down to put it away.
+• Haiklu fits on one screen, even with the keyboard up.
 ```
-**882 / 4000 characters.**
+**Build 10 version** (resubmitted 2026-12-03, build 7 cancelled before release).
 
 ### Promotional text (limit 170) — replaces section 4
 
